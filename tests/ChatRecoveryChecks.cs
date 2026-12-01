@@ -19,10 +19,19 @@ namespace Lunaria
         {
             string folder = Environment.GetEnvironmentVariable(Marker);
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return 2;
+            // App-server speaks UTF-8 over pipes. A detached Windows runner has
+            // valid pipe handles but no console on which to set a code page.
+            var utf8=new UTF8Encoding(false,true);
+            using(var input=new StreamReader(Console.OpenStandardInput(),utf8,true))
+            using(var output=new StreamWriter(Console.OpenStandardOutput(),utf8){AutoFlush=true})
+                return Serve(folder,input,output);
+        }
+
+        static int Serve(string folder,TextReader input,TextWriter output)
+        {
             var json = new JavaScriptSerializer();
-            Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
             string raw;
-            while ((raw = Console.ReadLine()) != null)
+            while ((raw = input.ReadLine()) != null)
             {
                 var request = (Dictionary<string,object>)json.DeserializeObject(raw);
                 string method = (string)request["method"];
@@ -52,10 +61,9 @@ namespace Lunaria
                         if (parameters.ContainsKey("modelProvider") && (string)parameters["modelProvider"] != "fixture") return 3;
                         if (File.Exists(Path.Combine(folder,"bad-models")))
                         {
-                            Console.WriteLine(json.Serialize(new { id = request["id"], error = new {
+                            output.WriteLine(json.Serialize(new { id = request["id"], error = new {
                                 code = -32600, data = new { type = "modelProviderNotConfigured" }
                             } }));
-                            Console.Out.Flush();
                             continue;
                         }
                         result = new { data = new[] { new { id = "model1" }, new { id = "model2" } } }; break;
@@ -73,8 +81,7 @@ namespace Lunaria
                         result = new {}; break;
                     default: return 4;
                 }
-                Console.WriteLine(json.Serialize(new { id = request["id"], result = result }));
-                Console.Out.Flush();
+                output.WriteLine(json.Serialize(new { id = request["id"], result = result }));
             }
             return 0;
         }
