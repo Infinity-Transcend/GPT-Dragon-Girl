@@ -55,6 +55,7 @@ namespace Lunaria
                 new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 CheckNaming(profile);
                 CheckReleaseSettings(profile);
+                CheckTrayRestore(profile);
                 CheckTouches(profile);
                 CheckDragDrape(profile);
                 CheckEchoes(profile);

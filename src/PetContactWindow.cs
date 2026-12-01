@@ -26,7 +26,7 @@ namespace Lunaria
         {
             pendingClick.Stop();
             int count=tapRun.Finish();
-            if(count==2)app.OpenPanel("home");
+            if(count==2)app.OpenHouse();
             else if(count==1)PatHere(1);
         }
         void CancelTapRun(){pendingClick.Stop();tapRun.Finish();}

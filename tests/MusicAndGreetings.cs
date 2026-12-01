@@ -24,6 +24,15 @@ namespace Lunaria
             var import=FindChild<Button>(root,b=>Equals(b.Content,"＋ 导入音乐"));
             var play=FindChild<Button>(root,b=>Equals(b.Content,"播放"));
             Expect(import.IsEnabled && !play.IsEnabled,"Empty music library offers import and disables playback");
+            int originalMode=app.State.MusicRepeat;
+            var mode=FindChild<Button>(root,b=>Equals(b.Content,LocalMusic.Modes[originalMode]));
+            var modes=new HashSet<string>();
+            for(int i=0;i<4;i++){
+                mode.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                modes.Add((string)mode.Content);
+            }
+            Expect(modes.SetEquals(new[]{"顺序播放","列表循环","单曲循环","随机播放"}) && app.State.MusicRepeat==originalMode,
+                "The record room cycles through all four labeled modes and returns to the original setting");
             string path=Path.Combine(Path.GetTempPath(),"龙娘-test-"+Guid.NewGuid().ToString("N")+".wav");
             try {
                 WriteTestTune(path,220);app.Music.Import(new[]{path});studio.Refresh();
@@ -49,6 +58,7 @@ namespace Lunaria
         {
             string a=Path.Combine(profile,"琴音 A.wav"),b=Path.Combine(profile,"铃音 B.wav");
             var music=app.Music;
+            CheckShuffleOrder();
             try {
                 WriteTestTune(a,330); WriteTestTune(b,440);
                 Expect(music.Import(new[]{a,b,a,"https://invalid.test/s.wav"})==2,"Import accepts local audio, deduplicates and excludes web addresses");
@@ -56,6 +66,11 @@ namespace Lunaria
                 var loaded=new Companion(profile);
                 Expect(loaded.State.MusicVolume==28 && loaded.State.MusicRepeat==1 && loaded.State.SelectedTrack==a &&
                     loaded.State.MusicFiles.Count==2 && !loaded.Music.Playing && !loaded.Music.Loading,"Playlist, selection, mode and volume survive restart without auto-play");
+                music.CycleMode();music.CycleMode();
+                var shuffled=new Companion(profile);
+                Expect(shuffled.State.MusicRepeat==3 && !shuffled.Music.Playing && !shuffled.Music.Loading,
+                    "Shuffle mode survives reopening the app without auto-starting playback");
+                music.CycleMode();
                 music.Remove(a);
                 Expect(File.Exists(a) && app.State.SelectedTrack==b,"Removing a song keeps its source file");
                 File.Delete(b); music.Play(b);
@@ -77,6 +92,41 @@ namespace Lunaria
                 if(stale.Contains("°C") || empty.Contains("天气卡写着")) throw new Exception("Stale or absent weather spoken as current");
             }
             Expect(lines.Count>=8,"Return greetings rotate the welcome and weather responses");
+        }
+        private static void CheckShuffleOrder()
+        {
+            var library=new List<string>{"A","B","C","D"};
+            var starts=new HashSet<string>();
+            for(int seed=0;seed<16;seed++) {
+                var cold=new MusicShuffle(new Random(seed),"");
+                string picked=cold.Step(library,1);
+                starts.Add(picked);
+                if(cold.Step(library,-1)!=picked) throw new InvalidOperationException("Unplayed song in cold shuffle history");
+            }
+            Expect(starts.SetEquals(library),"Every track can open a cold shuffle session and the first track starts its history");
+            var randomOrder=new MusicShuffle(new Random(17),"A");
+            var round=new HashSet<string>{"A"};
+            string current="A";
+            for(int i=1;i<4;i++) {current=randomOrder.Step(library,1);round.Add(current);}
+            Expect(round.SetEquals(library),"Each song is heard once in the first shuffle round");
+            string first=randomOrder.Step(library,1);
+            round=new HashSet<string>{first};
+            for(int i=1;i<4;i++)round.Add(randomOrder.Step(library,1));
+            Expect(first!=current && round.SetEquals(library),"New rounds include every track and never repeat the previous closer immediately");
+            library.Add("E");
+            Expect(randomOrder.Step(library,1)=="E","New imports participate in the current shuffle round");
+            randomOrder.Select("B");randomOrder.Select("C");
+            Expect(randomOrder.Step(library,-1)=="B" && randomOrder.Step(library,1)=="C",
+                "Previous and next retrace the actual selected songs");
+            randomOrder.Step(library,-1);
+            library.Remove("C");randomOrder.Remove("C");
+            randomOrder.Select("D");
+            Expect(randomOrder.Step(library,-1)=="B" && randomOrder.Step(library,1)=="D",
+                "Removing a track and choosing a new one updates forward history");
+            library.RemoveAll(t=>t!="D");foreach(var track in new[]{"A","B","E"})randomOrder.Remove(track);
+            Expect(randomOrder.Step(library,1)=="D" && randomOrder.Step(library,1)=="D","A one-song shuffle library can repeat");
+            library.Clear();randomOrder.Remove("D");
+            Expect(randomOrder.Step(library,1)=="" && randomOrder.Step(library,-1)=="","Empty shuffle navigation returns no song");
         }
         private static void PumpUntil(Func<bool> ready,string action,int timeout)
         {
@@ -111,6 +161,22 @@ namespace Lunaria
                     PumpUntil(()=>app.State.SelectedTrack==b && music.Playing && music.Position>.1,"MediaEnded / automatic next track",6000);
                     music.Step(-1);PumpUntil(()=>app.State.SelectedTrack==a && music.Playing && music.Position>.05,"Previous track",6000);
                     Console.WriteLine("PASS Windows audio engine: decoded two local WAV files, clock advanced, pause, seek, auto-next and previous track.");
+                    music.CycleMode();music.CycleMode();music.CycleMode();
+                    var c=Path.Combine(profile,"C.wav");WriteTestTune(c,550);music.Import(new[]{c});
+                    music.Step(1);
+                    string second=app.State.SelectedTrack;
+                    if(second==a)throw new InvalidOperationException("Shuffle repeated first track");
+                    PumpUntil(()=>music.Playing && music.Position>.05,"shuffle playing second track",6000);
+                    music.Seek(2.6);
+                    PumpUntil(()=>app.State.SelectedTrack!=second && music.Playing && music.Position>.05,"automatic shuffle advance",6000);
+                    string third=app.State.SelectedTrack;
+                    if(third==a)throw new InvalidOperationException("Shuffle repeated a song before the round ended");
+                    music.Step(-1);
+                    PumpUntil(()=>app.State.SelectedTrack==second && music.Playing,"previous in shuffle history",6000);
+                    music.Step(1);
+                    PumpUntil(()=>app.State.SelectedTrack==third && music.Playing,"next in shuffle history",6000);
+                    music.CycleMode();
+                    Console.WriteLine("PASS Windows audio engine: shuffle uses each song once, advances on MediaEnded and retraces playback history.");
                     app.State.GameVolume=5;app.State.GameMuted=false;app.State.Quiet=false;
                     app.Sound(GameCue.Catch);
                     if(!app.GameSoundReady) throw new InvalidOperationException("Windows audio output rejected the star catch sound");

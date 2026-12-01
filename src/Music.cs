@@ -19,7 +19,7 @@ namespace Lunaria
             MusicFiles.RemoveAll(s => !LocalMusic.Supported(s) || !seen.Add(s));
             SelectedTrack = MusicFiles.FirstOrDefault(s=>string.Equals(s,SelectedTrack,StringComparison.OrdinalIgnoreCase)) ?? MusicFiles.FirstOrDefault() ?? "";
             MusicVolume = Math.Max(0,Math.Min(100,MusicVolume));
-            if (MusicRepeat < 0 || MusicRepeat > 2) MusicRepeat=0;
+            if (MusicRepeat < 0 || MusicRepeat >= LocalMusic.Modes.Length) MusicRepeat=0;
         }
     }
 
@@ -35,7 +35,17 @@ namespace Lunaria
         internal int Revision {get; private set;}
         internal double Position {get { return Ready ? player.Position.TotalSeconds : 0; }}
         internal double Duration {get { return Ready && player.NaturalDuration.HasTimeSpan ? player.NaturalDuration.TimeSpan.TotalSeconds : 0; }}
-        internal static readonly string[] Modes={"顺序播放","列表循环","单曲循环"};
+        internal static readonly string[] Modes={"顺序播放","列表循环","单曲循环","随机播放"};
+        const int ShuffleMode=3;
+        readonly Random random=new Random();
+        MusicShuffle shuffle;
+        MusicShuffle Shuffle { get { return shuffle ?? (shuffle=new MusicShuffle(random,player==null ? "" : app.State.SelectedTrack)); } }
+        internal void CycleMode()
+        {
+            app.State.MusicRepeat=(app.State.MusicRepeat+1)%Modes.Length;
+            shuffle=null;
+            app.Save();
+        }
         private static readonly string[] Extensions={".mp3",".wav",".flac",".m4a",".aac",".wma"};
         internal LocalMusic(Companion app) { this.app=app; }
         internal static bool Supported(string path)
@@ -70,6 +80,7 @@ namespace Lunaria
                 Close(); Problem=null;
                 app.State.SelectedTrack = app.State.MusicFiles.Count==0 ? "" : app.State.MusicFiles[Math.Min(index,app.State.MusicFiles.Count-1)];
             }
+            if(shuffle!=null) shuffle.Remove(file);
             Revision++; app.Save();
         }
 
@@ -81,7 +92,10 @@ namespace Lunaria
 
         internal void Toggle()
         {
-            if(player==null) { Play(app.State.SelectedTrack); return; }
+            if(player==null) {
+                Play(app.State.MusicRepeat==ShuffleMode ? Shuffle.Step(app.State.MusicFiles,1) : app.State.SelectedTrack);
+                return;
+            }
             wantsPlay=!wantsPlay;
             if(Ready) { if(wantsPlay) player.Play(); else player.Pause(); }
             Revision++;
@@ -90,6 +104,7 @@ namespace Lunaria
         internal void Play(string file)
         {
             if(string.IsNullOrEmpty(file) || !app.State.MusicFiles.Contains(file)) return;
+            if(app.State.MusicRepeat==ShuffleMode) Shuffle.Select(file);
             if(file==app.State.SelectedTrack && player!=null) {
                 wantsPlay=true; if(Ready) player.Play(); Revision++; return;
             }
@@ -111,6 +126,7 @@ namespace Lunaria
             };
             media.MediaEnded+=delegate {
                 if(player!=media) return;
+                if(app.State.MusicRepeat==ShuffleMode) { Step(1); return; }
                 if(app.State.MusicRepeat==2) { media.Position=TimeSpan.Zero; media.Play(); return; }
                 int next=app.State.MusicFiles.IndexOf(file)+1;
                 if(next>=app.State.MusicFiles.Count && app.State.MusicRepeat==0) { wantsPlay=false; media.Stop(); Revision++; return; }
@@ -128,6 +144,13 @@ namespace Lunaria
         {
             int n=app.State.MusicFiles.Count;
             if(n==0) return;
+            if(app.State.MusicRepeat==ShuffleMode){
+                string target=delta<0 && player==null ? Shuffle.Current : Shuffle.Step(app.State.MusicFiles,delta);
+                if(string.IsNullOrEmpty(target)) target=app.State.SelectedTrack;
+                if(target==app.State.SelectedTrack && Ready) Seek(0);
+                Play(target);
+                return;
+            }
             int i=(app.State.MusicFiles.IndexOf(app.State.SelectedTrack)+delta+n)%n;
             if(n==1 && Ready) Seek(0);
             Play(app.State.MusicFiles[i]);

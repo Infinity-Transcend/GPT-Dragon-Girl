@@ -35,7 +35,8 @@ namespace Lunaria
             var back=Pill("上一首",delegate{music.Step(-1); Refresh();},false);
             var play=Pill("播放",delegate{music.Toggle(); Refresh();},true);
             var next=Pill("下一首",delegate{music.Step(1); Refresh();},false);
-            var mode=Pill("",delegate {app.State.MusicRepeat=(app.State.MusicRepeat+1)%3;app.Save();Refresh();},false);
+            var mode=Pill("",delegate {music.CycleMode();Refresh();},false);
+            mode.ToolTip="切换顺序播放、列表循环、单曲循环或随机播放";
             foreach(var b in new[]{back,play,next,mode}) buttons.Children.Add(b);
             var volume=new Slider {Width=91,Minimum=0,Maximum=100,Value=app.State.MusicVolume,Margin=new Thickness(7,0,2,0),VerticalAlignment=VerticalAlignment.Center,IsMoveToPointEnabled=true};
             AutomationProperties.SetName(volume,"音乐音量");

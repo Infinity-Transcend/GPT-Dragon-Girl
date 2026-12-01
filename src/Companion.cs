@@ -83,7 +83,7 @@ namespace Lunaria
             tray.Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
             var menu = new Forms.ContextMenuStrip();
             menu.Font = new Font("Microsoft YaHei UI", 9);
-            Add(menu, "打开陪伴手帐", () => OpenPanel("home"));
+            var openHouse = Add(menu, "打开陪伴手帐", OpenHouse);
             Add(menu, "专注计时", () => OpenPanel("focus"));
             Add(menu, "待办与便笺", () => OpenPanel("journal"));
             Add(menu, "日历与闹钟", () => OpenPanel("planner"));
@@ -92,7 +92,10 @@ namespace Lunaria
             Add(menu, "唱片室", () => OpenPanel("music"));
             var summonEcho = Add(menu, "召唤分身", () => AddEcho());
             Add(menu, "分身小庭", () => OpenPanel("echoes"));
-            menu.Opening += delegate { summonEcho.Enabled = EchoCount < MaxEchoes; };
+            menu.Opening += delegate {
+                openHouse.Text = studio != null && studio.TrayPage != null ? "还原陪伴小屋" : "打开陪伴手帐";
+                summonEcho.Enabled = EchoCount < MaxEchoes;
+            };
             menu.Items.Add(new Forms.ToolStripSeparator());
             var hidden = Add(menu, "", () => { if (pet.IsVisible) pet.Hide(); else pet.Show(); });
             var pass = Add(menu, "鼠标穿透", TogglePassThrough);
@@ -113,7 +116,7 @@ namespace Lunaria
             Add(menu, "退出桌宠", Quit);
             menu.Opening += delegate { hidden.Text = pet.IsVisible ? "暂时隐藏桌宠" : "显示桌宠"; pass.Checked = State.PassThrough; quiet.Checked = State.Quiet; };
             tray.ContextMenuStrip = menu;
-            tray.DoubleClick += delegate { OpenPanel("home"); };
+            tray.DoubleClick += delegate { OpenHouse(); };
             tray.Visible = true;
             pet.Show(); pet.ApplySettings(); RestoreEchoes(); UpdatePose();
             if (State.ProactiveHello && !State.Quiet && !State.Sleeping && FocusStatus == "idle" &&
@@ -165,6 +168,10 @@ namespace Lunaria
         {
             if (pet != null) pet.SetBasePose(FocusStatus != "idle" ? "focus" : State.Sleeping ? "sleep" : "idle");
             UpdateEchoPoses();
+        }
+        internal void OpenHouse()
+        {
+            OpenPanel(studio == null ? "home" : studio.TrayPage ?? "home");
         }
         public void OpenPanel(string page)
         {

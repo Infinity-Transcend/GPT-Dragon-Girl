@@ -38,7 +38,7 @@ namespace Lunaria
                         core.Save();
                     }
                     core.Start();
-                    var listener = ThreadPool.RegisterWaitForSingleObject(show, delegate { application.Dispatcher.BeginInvoke(new Action(() => core.OpenPanel("home"))); }, null, Timeout.Infinite, false);
+                    var listener = ThreadPool.RegisterWaitForSingleObject(show, delegate { application.Dispatcher.BeginInvoke(new Action(core.OpenHouse)); }, null, Timeout.Infinite, false);
                     try { return application.Run(); }
                     finally { listener.Unregister(null); gate.ReleaseMutex(); }
                 }

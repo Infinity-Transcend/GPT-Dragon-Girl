@@ -27,6 +27,7 @@ namespace Lunaria
         private static readonly FontFamily FontUI = new FontFamily("Segoe UI, Microsoft YaHei UI");
         private const string Ink = "#30293D", Muted = "#736C80", Accent = "#7558A8", Line = "#E5DFEB", Soft = "#F4F0F8", Paper = "#F9F8FB";
         private string current;
+        internal string TrayPage { get; private set; }
         private static readonly string[] PageKeys = { "home", "gallery", "echoes", "games", "music", "travel", "weather", "planner", "focus", "journal", "settings" };
         private static readonly string[] PageNames = { "陪伴小屋", "动作图鉴", "分身小庭", "游戏室", "唱片室", "旅行手记", "窗边天气", "日历与闹钟", "专注时光", "随身手帐", "桌宠设置" };
         private static readonly string[] NavIcons = { "home", "gallery", "echoes", "games", "music", "post", "sky", "calendar", "timer", "journal", "settings" };
@@ -77,7 +78,7 @@ namespace Lunaria
             Put(work, body, 1, 0);
             memoDelay.Tick += delegate { FlushMemo(); };
             Closed += delegate { FlushMemo(); };
-            IsVisibleChanged += delegate { if (!IsVisible) FlushMemo(); };
+            IsVisibleChanged += delegate { if (IsVisible) TrayPage = null; else FlushMemo(); };
             ShowPage("home");
         }
 
@@ -98,6 +99,7 @@ namespace Lunaria
             nightShortcut=IconButton("moon","开启黑夜模式",ToggleNight);
             nightShortcut.Focusable=false;
             buttons.Children.Add(nightShortcut);UpdateNightShortcut();
+            buttons.Children.Add(IconButton("tray", "最小化到系统托盘", delegate { TrayPage = current; Hide(); }));
             buttons.Children.Add(IconButton("min", "最小化", delegate { WindowState = WindowState.Minimized; }));
             buttons.Children.Add(IconButton("max", "切换最大化", ToggleMaximize));
             buttons.Children.Add(IconButton("close", "关闭面板", Close));
@@ -1192,6 +1194,7 @@ namespace Lunaria
                 {"settings","M2 5 H8 M12 5 H18 M2 10 H12 M16 10 H18 M2 15 H5 M9 15 H18 M8 3 V7 H12 V3 Z M12 8 V12 H16 V8 Z M5 13 V17 H9 V13 Z"},
                 {"moon","M14 2 A8 8 0 1 0 18 13 A7.7 7.7 0 0 1 14 2 Z M17 1 L17.5 3 L19.5 3.5 L17.5 4 L17 6 L16.5 4 L14.5 3.5 L16.5 3 Z"},
                 {"sun","M10 5.7 A4.3 4.3 0 1 1 9.99 5.7 M10 1 V3 M10 17 V19 M1 10 H3 M17 10 H19 M3.7 3.7 L5.3 5.3 M14.7 14.7 L16.3 16.3 M3.7 16.3 L5.3 14.7 M14.7 5.3 L16.3 3.7"},
+                {"tray","M10 2 V12 M6.5 8.5 L10 12 L13.5 8.5 M3 12 V16 H17 V12"},
                 {"min","M3 11 H17"}, {"max","M4 4 H16 V16 H4 Z"}, {"close","M4 4 L16 16 M16 4 L4 16"},
                 {"next","M7 4 L13 10 L7 16"}
             };

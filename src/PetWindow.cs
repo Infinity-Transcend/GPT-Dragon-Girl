@@ -673,7 +673,7 @@ namespace Lunaria
                 Placement = PlacementMode.MousePoint, PlacementTarget = this
             };
             if(echoSeat!=null){OpenEchoMenu(menu);return;}
-            AddCommand(menu, "陪伴手帐", "✧", delegate { app.OpenPanel("home"); });
+            AddCommand(menu, "陪伴手帐", "✧", app.OpenHouse);
             var echoMenu = new MenuItem { Header = "分身", Padding = new Thickness(6, 4, 14, 4) };
             var summon = new MenuItem { Header = "召唤分身", IsEnabled = app.EchoCount < Companion.MaxEchoes };
             summon.Click += delegate { app.AddEcho(); };
