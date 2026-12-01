@@ -17,7 +17,7 @@ namespace Lunaria
             Expect(!new PetState().NightMode,"New profiles start with daytime colours");
             var path=Path.Combine(Path.GetTempPath(),"龙娘-theme-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(path);
             var houseApp=new Companion(path);houseApp.State.Provider="local";
-            var house=new StudioWindow(houseApp){Width=960,Height=774};
+            var house=new StudioWindow(houseApp);
             try{
                 house.Show();house.Activate();ThemeLayout(house);
                 var edit=FindChild<TextBox>(house,t=>AutomationProperties.GetName(t)=="给桌宠发消息");
@@ -54,6 +54,7 @@ namespace Lunaria
                     "Settings and title switch agree and night mode survives restart");
                 NightSnapshot(house,"settings-dark",previews);
                 var combo=FindChild<ComboBox>(house,c=>AutomationProperties.GetName(c)=="漫游频率");int selected=combo.SelectedIndex;
+                combo.BringIntoView();ThemeLayout(house);
                 combo.IsDropDownOpen=true;ThemeLayout(house);
                 Expect(combo.IsDropDownOpen && selected==combo.SelectedIndex && (Color)ColorConverter.ConvertFromString("#F5F3F8")==((SolidColorBrush)combo.Foreground).Color,
                     "Night combo keeps selection, keyboard popup and light text");

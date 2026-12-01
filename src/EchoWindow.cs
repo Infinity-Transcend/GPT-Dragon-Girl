@@ -121,15 +121,16 @@ namespace Lunaria
             if(Math.Abs(from.X-to.X)+Math.Abs(from.Y-to.Y)<2)return;
             duetOrigin=from;duetDestination=to;
             if(app.State.ReducedMotion)MoveDuetStep(1);
-            else{StopDuetStep();duetMove.Restart();CompositionTarget.Rendering+=AnimateDuetStep;}
+            else{StopDuetStep();duetMove.Restart();StartMotionFrames(AnimateDuetStep);}
         }
         void StopDuetStep()
         {
             if(!duetMove.IsRunning)return;
-            CompositionTarget.Rendering-=AnimateDuetStep;duetMove.Reset();
+            StopMotionFrames(AnimateDuetStep);duetMove.Reset();
         }
-        void AnimateDuetStep(object sender,EventArgs args)
+        void AnimateDuetStep()
         {
+            if(!duetMove.IsRunning)return;
             if(!IsVisible || pressed || duetPose==null){StopDuetStep();return;}
             MoveDuetStep(Math.Min(1,duetMove.Elapsed.TotalSeconds/.42));
         }

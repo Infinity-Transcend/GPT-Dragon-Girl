@@ -87,10 +87,11 @@ namespace Lunaria
             drapeEffect.SetOffset(new Point());
             windblownEffect.SetOffset(new Point());
             current.Effect=ClothForPose(visiblePose);
-            drapeAttached=true;drapeClock.Restart();CompositionTarget.Rendering+=RenderDrape;
+            drapeAttached=true;drapeClock.Restart();StartMotionFrames(RenderDrape);
         }
-        void RenderDrape(object sender,EventArgs args)
+        void RenderDrape()
         {
+            if(!drapeAttached)return;
             bool held=pressed && dragged && dragReaction;
             if(!IsVisible || app.State.ReducedMotion || !visiblePose.StartsWith("drag-",StringComparison.Ordinal)){EndDrape();return;}
             double dt=drapeClock.Elapsed.TotalSeconds;
@@ -138,7 +139,7 @@ namespace Lunaria
         void EndDrape()
         {
             if(!drapeAttached)return;
-            CompositionTarget.Rendering-=RenderDrape;drapeAttached=false;drapeClock.Reset();
+            StopMotionFrames(RenderDrape);drapeAttached=false;drapeClock.Reset();
             current.Effect=null;previous.Effect=null;drape.Clear();
             carryLag.X=carryLag.Y=carryTilt.Angle=0;
         }

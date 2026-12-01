@@ -62,7 +62,6 @@ namespace Lunaria
         private int startX, targetX, walkY, previousWindowX, stepIndex;
         private double walkCycles, pixelsPerUnit;
         private bool walking, manualWalk;
-        private TimeSpan lastRender;
         private IntPtr hwnd;
         private bool pressed, dragged, menuOpen, initialized, repositionPending;
         private int placementVersion;
@@ -886,21 +885,18 @@ namespace Lunaria
             targetX = startX + dir * (int)Math.Round(walkCycles * stride);
             poseTimer.Stop(); speechTimer.Stop(); balloon.Visibility = Visibility.Collapsed;
             walking = true; manualWalk = manual; stepIndex = -1; previousWindowX = startX;
-            lastRender = TimeSpan.MinValue;
             particles.Children.Clear();
             facing.ScaleX = dir;
             ShowStep(0);
             LayerOpacity(atRest, 0, true);
             LayerOpacity(steps, 1, true);
             walkingClock.Restart();
-            CompositionTarget.Rendering += OnWalkRender;
+            StartMotionFrames(OnWalkRender);
         }
 
-        private void OnWalkRender(object sender, EventArgs args)
+        private void OnWalkRender()
         {
-            var frame = (RenderingEventArgs)args;
-            if (frame.RenderingTime == lastRender) return;
-            lastRender = frame.RenderingTime;
+            if (!walking) return;
             if (!IsVisible || (!manualWalk && (!app.State.Roam || IsMouseOver)) || app.State.ReducedMotion)
             { EndWalk(); return; }
             double cycle = WalkCycle.PhaseAt(walkingClock.Elapsed.TotalSeconds, walkCycles,WalkingStyle.Period);
@@ -944,7 +940,7 @@ namespace Lunaria
             if(waitingForWalk) {++activityVersion;waitingForWalk=false;waitingForManualWalk=false;}
             if (!walking) return;
             walking = false; manualWalk = false;
-            CompositionTarget.Rendering -= OnWalkRender;
+            StopMotionFrames(OnWalkRender);
             walkingClock.Reset();
             gaitOffset.X = 0;
             bool animate = initialized && IsVisible && !app.State.ReducedMotion;

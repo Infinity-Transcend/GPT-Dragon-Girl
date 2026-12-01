@@ -18,9 +18,13 @@ namespace Lunaria
         }
         internal void MoveDrapeCheck(double x,double y)
         {
+            bool hadCloth=drapeAttached;
             var dpi=PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice;
             MoveHeldPointer(new NativePoint{X=pressedAt.X+(int)Math.Round(x*dpi.M11),
                 Y=pressedAt.Y+(int)Math.Round(y*dpi.M22)});
+            // Exercise the same frame clock as a host without DWM presentation events.
+            if(!hadCloth && drapeAttached && echoSeat==null)
+                CompositionTarget.Rendering-=OnMotionPresentation;
         }
         internal void ReleaseDrapeCheck(){pressed=false;FinishDragPlacement();}
         internal bool HasDrape {get{return drapeAttached;}}

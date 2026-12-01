@@ -72,20 +72,15 @@ namespace Lunaria
             flightSprite.Frame(0,flight.Duration,flight.Right,flightStyle);
             LayerOpacity(atRest,0,true); LayerOpacity(steps,0,false); LayerOpacity(flightSprite,1,true);
             previousWindowX=rect.Left; lastFlightY=rect.Top;
-            lastFlightRender=TimeSpan.MinValue;
             if(echoSeat==null)app.ShowFlightFrame(0,flight.Duration,flight.Right,flightStyle);
             flightWatch.Restart();
-            CompositionTarget.Rendering+=OnFlightRender;
+            StartMotionFrames(OnFlightRender);
         }
 
         int lastFlightY;
-        TimeSpan lastFlightRender;
-        void OnFlightRender(object sender,EventArgs args)
+        void OnFlightRender()
         {
             if(!Flying) return;
-            var now=((RenderingEventArgs)args).RenderingTime;
-            if(lastFlightRender==now) return;
-            lastFlightRender=now;
             if(!IsVisible || app.State.ReducedMotion || (!manualFlight && (!app.State.Roam || IsMouseOver))) {
                 EndFlight(false); return;
             }
@@ -107,7 +102,7 @@ namespace Lunaria
             if(!Flying) return;
             var previousFlight=flight;
             flight=null; manualFlight=false;
-            CompositionTarget.Rendering-=OnFlightRender;
+            StopMotionFrames(OnFlightRender);
             flightWatch.Reset(); gaitOffset.X=0; gaitOffset.Y=0;
             ResetGesture(); DisplayPose(basePose,false);
             bool blend=landed && initialized && IsVisible && !app.State.ReducedMotion;
