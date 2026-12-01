@@ -1,0 +1,55 @@
+name: Windows build and release
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the public source allowlist
+        run: python scripts/check-public-tree.py
+      - name: Match the release tag to the application version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag does not match VERSION.' }
+      - name: Compile, test and package
+        shell: powershell
+        run: .\build.ps1 -Check -Package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-package
+      - name: Publish the verified Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          package="GPT-Dragon-Girl-${GITHUB_REF_NAME}-windows.zip"
+          sha256sum --check "$package.sha256"
+          gh release create "$GITHUB_REF_NAME" "$package" "$package.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "GPT龙娘 $GITHUB_REF_NAME"

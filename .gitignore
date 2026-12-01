@@ -1,0 +1,36 @@
+# Windows builds and release archives
+/build/
+/dist/
+/release/
+*.exe
+*.pdb
+*.zip
+
+# Local preferences, profiles and transcripts
+.vs/
+.vscode/
+.env
+.env.*
+*.user
+companion.xml*
+WebView2/
+!vendor/WebView2/
+*.WebView2/
+User Data/
+EBWebView/
+*.sqlite*
+*.db
+*.jsonl
+*.log
+*.bak
+*.tmp
+*.pem
+*.pfx
+*.mp3
+*.m4a
+*.wav
+*.flac
+*.aac
+*.wma
+Thumbs.db
+Desktop.ini
