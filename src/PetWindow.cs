@@ -153,13 +153,7 @@ namespace Lunaria
             speechTimer.Tick += delegate { speechTimer.Stop(); balloon.Visibility = Visibility.Collapsed; };
             heartbeat.Interval = TimeSpan.FromSeconds(2);
             heartbeat.Tick += delegate { ConsiderActivity(); };
-            MouseLeftButtonDown += Press;
-            MouseMove += Move;
-            MouseLeftButtonUp += Release;
-            LostMouseCapture += delegate {
-                CancelHeldPointer();
-            };
-            MouseLeave += delegate {if(pressed && !IsMouseCaptured)CancelHeldPointer();};
+            AttachPointerInput();
             MouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                 CancelTapRun(); Touch(); ShowMenu(); e.Handled = true;
             };
@@ -596,6 +590,17 @@ namespace Lunaria
             e.Handled = true;
         }
 
+        private void AttachPointerInput()
+        {
+            MouseLeftButtonDown += Press;
+            MouseMove += Move;
+            MouseLeftButtonUp += Release;
+            LostMouseCapture += PointerCaptureLost;
+            MouseLeave += PointerLeft;
+        }
+        private void PointerCaptureLost(object sender,MouseEventArgs e){CancelHeldPointer();}
+        private void PointerLeft(object sender,MouseEventArgs e){if(pressed && !IsMouseCaptured)CancelHeldPointer();}
+
         private void Move(object sender, MouseEventArgs e)
         {
             if (!pressed || e.LeftButton != MouseButtonState.Pressed) return;
@@ -605,6 +610,7 @@ namespace Lunaria
         }
         private void MoveHeldPointer(NativePoint mouse)
         {
+            if (!pressed) return;
             int dx = mouse.X - pressedAt.X, dy = mouse.Y - pressedAt.Y;
             if (!dragged && Math.Abs(dx) + Math.Abs(dy) < 6) return;
             if(!dragged){CancelTapRun();dragged=true;StartDragFeedback(mouse);}

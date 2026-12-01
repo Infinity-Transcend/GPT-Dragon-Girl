@@ -3,6 +3,7 @@ using System.IO;
 using System.Diagnostics;
 using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -12,6 +13,13 @@ namespace Lunaria
     {
         internal void BeginDrapeCheck()
         {
+            // This fixture supplies its own pointer samples. A stationary physical
+            // pointer may enter or leave the HWND as the fixture moves it underneath.
+            MouseLeftButtonDown-=Press;
+            MouseMove-=Move;
+            MouseLeftButtonUp-=Release;
+            LostMouseCapture-=PointerCaptureLost;
+            MouseLeave-=PointerLeft;
             GetWindowRect(hwnd,out pressedWindow);
             pressedAt=new NativePoint{X=pressedWindow.Left+pressedWindow.Width/2,Y=pressedWindow.Top+pressedWindow.Height*2/3};
             pressed=true;dragged=false;Touch();
@@ -26,7 +34,26 @@ namespace Lunaria
             if(!hadCloth && drapeAttached && echoSeat==null)
                 CompositionTarget.Rendering-=OnMotionPresentation;
         }
-        internal void ReleaseDrapeCheck(){pressed=false;FinishDragPlacement();}
+        internal void ReleaseDrapeCheck()
+        {
+            try { pressed=false;FinishDragPlacement(); }
+            finally { AttachPointerInput(); }
+        }
+        internal void SendPhysicalLeaveForCheck()
+        {
+            RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,Environment.TickCount){RoutedEvent=MouseLeaveEvent});
+        }
+        internal bool UncapturedLeaveCancelsAfterCheck()
+        {
+            pressed=true;dragged=false;
+            SendPhysicalLeaveForCheck();
+            bool canceled=!pressed;
+            pressed=false;
+            return canceled;
+        }
+        internal string DrapeCheckState { get { return string.Format(
+            "pressed={0}, dragged={1}, captured={2}, reaction={3}, base={4}, pose={5}, attached={6}, fallback={7}, visible={8}, tier={9}",
+            pressed,dragged,IsMouseCaptured,dragReaction,basePose,visiblePose,drapeAttached,motionFallback.IsEnabled,IsVisible,RenderCapability.Tier>>16); } }
         internal bool HasDrape {get{return drapeAttached;}}
         internal Point DrapeCheckOffset {get{return drape.Offset;}}
         internal BitmapSource DrapePortrait()
@@ -61,9 +88,11 @@ namespace Lunaria
         static void DragSamples(PetWindow pet,int x,int y,int dx,int dy,double seconds)
         {
             var timer=Stopwatch.StartNew();double t;
+            bool testedLeave=false;
             do{
                 t=Math.Min(1,timer.Elapsed.TotalSeconds/seconds);
                 pet.MoveDrapeCheck(x+(int)Math.Round(dx*t),y+(int)Math.Round(dy*t));
+                if(!testedLeave && t>=.5){pet.SendPhysicalLeaveForCheck();testedLeave=true;}
                 long frame=timer.ElapsedMilliseconds;
                 PumpUntil(()=>timer.ElapsedMilliseconds>=frame+15,"cloth frame",1000);
             }while(t<1);
@@ -110,13 +139,14 @@ namespace Lunaria
                 var area=System.Windows.Forms.Screen.PrimaryScreen.WorkingArea;
                 pet.MoveEchoUnderTest(area.Left+area.Width/2-150,area.Top+area.Height/2-180);
                 pet.BeginDrapeCheck();DragSamples(pet,0,0,-86,0,.32);DragSamples(pet,-86,0,169,0,.55);var right=pet.DrapePortrait();var rightBend=pet.DrapeCheckOffset;
+                string rightState=pet.DrapeCheckState;
                 Rect rightWindow;if(!pet.TryBounds(out rightWindow))throw new Exception("No native drag window");
                 DragSamples(pet,83,0,-164,0,.54);var left=pet.DrapePortrait();
                 Rect leftWindow;if(!pet.TryBounds(out leftWindow))throw new Exception("No native drag window");
                 var hemR=WeightedHem(right);var hemL=WeightedHem(left);
                 Expect(leftWindow.X+70<rightWindow.X && hemL.X>hemR.X+7,
                     "Actual HWND moves in both directions and the rendered lower hem changes sides ("+
-                    (rightWindow.X-leftWindow.X).ToString("F0")+" px travel; hem "+hemR.X.ToString("F1")+" / "+hemL.X.ToString("F1")+"; bend "+rightBend.X.ToString("F3")+" / "+pet.DrapeCheckOffset.X.ToString("F3")+")");
+                    (rightWindow.X-leftWindow.X).ToString("F0")+" px travel; hem "+hemR.X.ToString("F1")+" / "+hemL.X.ToString("F1")+"; bend "+rightBend.X.ToString("F3")+" / "+pet.DrapeCheckOffset.X.ToString("F3")+"; right: "+rightState+"; left: "+pet.DrapeCheckState+")");
                 var a=Pixels(right);var b=Pixels(left);long head=0,hem=0;
                 for(int i=0;i<a.Length;i++){
                     int y=i/4/238;
@@ -140,6 +170,7 @@ namespace Lunaria
                 pet.ReleaseDrapeCheck();
                 PumpUntil(()=>!pet.HasDrape,"landing cloth settles",3000);
                 Expect(pet.DisplayedEchoPose=="drag-land","Release settles both axes and retires the composition callback");
+                Expect(pet.UncapturedLeaveCancelsAfterCheck(),"Physical mouse-leave cancellation resumes after the synthetic drag");
                 app.State.ReducedMotion=true;pet.ApplySettings();pet.BeginDrapeCheck();pet.MoveDrapeCheck(-30,12);
                 Expect(!pet.HasDrape,"Reduced motion keeps the illustrated pickup without dynamic deformation");pet.ReleaseDrapeCheck();
                 app.State.ReducedMotion=false;

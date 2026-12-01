@@ -18,11 +18,11 @@ namespace Lunaria
         internal string DisplayedEchoPose {get{return visiblePose;}}
         internal void DragEchoTo(Rect target)
         {
-            GetWindowRect(hwnd,out pressedWindow);
-            pressedAt=new NativePoint{X=pressedWindow.Left+pressedWindow.Width/2,Y=pressedWindow.Top+pressedWindow.Height*2/3};
-            pressed=true;dragged=false;Touch();
-            MoveHeldPointer(new NativePoint{X=pressedAt.X+(int)target.X-pressedWindow.Left,Y=pressedAt.Y+(int)target.Y-pressedWindow.Top});
-            pressed=false;FinishDragPlacement();
+            BeginDrapeCheck();
+            try {
+                SendPhysicalLeaveForCheck();
+                MoveHeldPointer(new NativePoint{X=pressedAt.X+(int)target.X-pressedWindow.Left,Y=pressedAt.Y+(int)target.Y-pressedWindow.Top});
+            } finally {ReleaseDrapeCheck();}
         }
         internal static bool VerifyScaledDrag(bool clamp)
         {
