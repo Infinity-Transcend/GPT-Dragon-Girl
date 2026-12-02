@@ -154,6 +154,13 @@ namespace Lunaria
                     PumpUntil(()=>music.Playing && music.Position>.12 || music.Problem!=null,"WPF MediaOpened",9000);
                     if(music.Problem!=null) throw new InvalidOperationException(music.Problem);
                     if(Math.Abs(music.Duration-3)>.1) throw new InvalidOperationException("Incorrect WAV duration");
+                    if(args.Contains("--mature-toggle")){
+                        double before=music.Position;
+                        app.SetForm(true);
+                        PumpUntil(()=>app.MatureForm && music.Playing && music.Position>before+.12,"audio continues across transformation",2000);
+                        if(app.State.SelectedTrack!=a)throw new InvalidOperationException("Transformation changed the current song");
+                        Console.WriteLine("PASS Mature transformation keeps the same playing WAV and advances its playback clock.");
+                    }
                     music.Toggle();
                     if(music.Playing) throw new InvalidOperationException("Pause failed");
                     music.Seek(2.5);PumpUntil(()=>music.Position>2.3,"Seek",2000);
@@ -184,6 +191,7 @@ namespace Lunaria
                     if(!app.GameSoundReady) throw new InvalidOperationException("Windows audio output rejected overlapping game sounds");
                     Console.WriteLine("PASS Windows waveOut accepted the star click and combo alongside the music player.");
                     for(int i=1;i<args.Length;i++) {
+                        if(args[i]=="--mature-toggle")continue;
                         string sample=Path.GetFullPath(args[i]);
                         if(music.Import(new[]{sample})!=1) throw new InvalidOperationException("Unsupported test track: "+Path.GetExtension(sample));
                         music.Play(sample);

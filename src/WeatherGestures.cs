@@ -86,8 +86,9 @@ namespace Lunaria
         private readonly Dictionary<string,long> lastGestureUse = new Dictionary<string,long>();
         private readonly List<string> savedGestureOrder;
         private long gestureTurn;
-        internal DragonVoice(Random random,List<string> remembered) : this(random)
+        internal DragonVoice(Random random,List<string> remembered,PetState activeState=null) : this(random)
         {
+            this.activeState=activeState;
             savedGestureOrder=remembered;
             if(remembered!=null) foreach(var key in remembered) lastGestureUse[key]=++gestureTurn;
         }
@@ -108,21 +109,23 @@ namespace Lunaria
             return next;
         }
 
-        internal string WeatherGesture(WeatherReport report)
+        internal static IEnumerable<string> WeatherChoices(WeatherReport report)
         {
             int group=WeatherGroup(report);
             IEnumerable<string> pool=SkyActions[group];
             if ((group==0 || group==3 || group==7) && report.Feels<=9)
                 pool=pool.Concat(new[]{"pocketheat","earmuffs","waterbottle"});
             if (report.Wind>=20 && group!=2) pool=pool.Concat(new[]{"windfish"});
-            return RotateGesture(pool);
+            return pool;
         }
+
+        internal string WeatherGesture(WeatherReport report) { return RotateGesture(WeatherChoices(report)); }
 
         internal string SeasonGesture(int season) { return RotateGesture(SeasonActions[season]); }
 
         internal string WeatherActionLine(WeatherReport report,string key)
         {
-            return Vary(Skies[WeatherGroup(report)])+Line(key);
+            return Vary((Mature ? QuietSkies : Skies)[WeatherGroup(report)])+Line(key);
         }
     }
 }

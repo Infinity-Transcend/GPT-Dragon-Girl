@@ -198,11 +198,13 @@ namespace Lunaria
 
         void ConsiderDeskResponse(DateTime now, DeskActivity kind)
         {
-            if (pet.Flying || !pet.CanOfferHello || SceneRunning || now < ambientQuietUntil ||
+            if (State.ActionFrequency==0 || pet.Flying || !pet.CanOfferHello || SceneRunning || now < ambientQuietUntil ||
                 (now - lastDeskGreeting).TotalMinutes < 8 || !deskPacing.TryOffer(now, kind)) return;
             if (deskReactions == null) deskReactions = new DeskReactionDeck(rng);
             var response = deskReactions.Draw(kind);
-            pet.Say(response.Words, response.Pose);
+            string words=response.Words;
+            if(words!=null && State.MatureForm && voice.IsGesture(response.Pose)) words=voice.Line(response.Pose);
+            pet.Say(words,response.Pose);
             nextAmbient = now.AddMinutes(rng.Next(12, 20));
             lastDeskGreeting = now;
         }

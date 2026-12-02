@@ -39,7 +39,8 @@ namespace Lunaria
                 var frame = Frame(seat, washes[i], null, 11, new Thickness(5, 6, 5, 8));
                 frame.Margin = new Thickness(3, 0, 3, 0);
                 seats.Children.Add(frame);
-                var portrait = new Image { Source = app.Art(names[i]), Height = 67, Stretch = Stretch.Uniform };
+                var portrait = new Image { Height = 67, Stretch = Stretch.Uniform };
+                app.ShowArt(portrait,names[i]);
                 RenderOptions.SetBitmapScalingMode(portrait, BitmapScalingMode.HighQuality);
                 seat.Children.Add(portrait);
                 var name = Label(Companion.EchoName(id), 15, Ink, true);
@@ -95,16 +96,19 @@ namespace Lunaria
             var choices = new WrapPanel();
             encounters.Children.Add(choices);
             var choicesByIndex = new Button[EchoDuet.All.Length];
+            int selectedDuet = 0;
+            bool maturePreview = app.MatureForm;
             Action<int> select = index => {
                 var duet = EchoDuet.All[index];
+                selectedDuet=index; maturePreview=app.MatureForm;
                 title.Text = duet.Title;
-                left.Source = app.Art(duet.LeftPose);
-                right.Source = app.Art(duet.RightPose);
+                app.ShowArt(left,duet.LeftPose);
+                app.ShowArt(right,duet.RightPose);
                 double spacing = figureWidth * duet.ImageCenterSpacing;
                 Canvas.SetLeft(right, spacing);
                 figures.Width = figureWidth + spacing;
-                first.Text = "「" + duet.LeftWords + "」";
-                answer.Text = "「" + duet.RightWords + "」";
+                first.Text = "「" + duet.Greeting(maturePreview) + "」";
+                answer.Text = "「" + duet.Reply(maturePreview) + "」";
                 for (int j = 0; j < choicesByIndex.Length; j++) {
                     choicesByIndex[j].Background = Brush(j == index ? Accent : Soft);
                     choicesByIndex[j].Foreground = TextBrush(j == index ? "#FFFFFF" : Ink);
@@ -117,6 +121,7 @@ namespace Lunaria
             }
             select(0);
             updates["echoes"] = delegate {
+                if(maturePreview!=app.MatureForm) select(selectedDuet);
                 count.Text = app.EchoCount + " / " + Companion.MaxEchoes + " 在场";
                 gather.IsEnabled = dismiss.IsEnabled = app.EchoCount > 0;
                 manageAll.Opacity = gather.IsEnabled ? 1 : .5;

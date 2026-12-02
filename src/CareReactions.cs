@@ -79,6 +79,7 @@ namespace Lunaria
     {
         internal string StateGreeting(PetState state, int hour)
         {
+            if(state.MatureForm) return MatureLine(hour<5?"night":hour<11?"morning":hour<14?"noon":hour<18?"afternoon":hour<22?"evening":"late")+MatureCare(state);
             var mood = CareMood.From(state);
             return (hour < 5 ? "夜里好。" : hour < 11 ? "早安。" : hour < 14 ? "午安。" :
                 hour < 18 ? "下午好。" : hour < 22 ? "晚上好。" : "夜深啦。") + Vary(mood.Greetings);
@@ -106,7 +107,8 @@ namespace Lunaria
     {
         internal string CarePose { get { return FocusStatus != "idle" ? "focus" : State.Sleeping ? "sleep" : CareMood.From(State).Pose; } }
         internal string CareCaption { get { return FocusStatus == "paused" ? "专注已暂停，书签夹好啦。" : FocusStatus == "running" ?
-            "正在陪你专注。" : State.Sleeping ? "正在打盹，轻轻唤醒她吧。" : CareMood.From(State).Caption; } }
+            "正在陪你专注。" : State.Sleeping ? "正在打盹，轻轻唤醒她吧。" : State.MatureForm ? MatureCaption : CareMood.From(State).Caption; } }
+        string MatureCaption { get { return State.Fullness<35 ? "想和你分一份热食。" : State.Energy<35 ? "正敛翼小坐，愿与你安静相伴。" : State.Energy>=75 ? "舒展了双翼，等你一起出发。" : State.Fullness>=75 ? "用过茶点，正想缓步消食。" : State.Bond>=70 ? "把灯下最舒适的位置留给了你。" : "正读一卷旧书，等你坐到身旁。"; } }
         internal string IdleCarePose(string last) {
             var city=CurrentPlace;
             if(State.Energy>=35 && State.Fullness>=35 && city!=null && city.Report!=null &&

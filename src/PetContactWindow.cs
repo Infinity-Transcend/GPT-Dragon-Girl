@@ -10,6 +10,7 @@ namespace Lunaria
     {
         readonly TapRun tapRun=new TapRun();
         NativePoint lastRelease;
+        TouchArea lastArea;
         readonly Stopwatch dragClock=new Stopwatch();
         bool dragReaction,gaveDragLine;
         DateTime nextDragWords;
@@ -27,7 +28,7 @@ namespace Lunaria
             pendingClick.Stop();
             int count=tapRun.Finish();
             if(count==2)app.OpenHouse();
-            else if(count==1)PatHere(1);
+            else if(count==1)PatHere(1,lastArea);
         }
         void CancelTapRun(){pendingClick.Stop();tapRun.Finish();}
         void CancelHeldPointer()
@@ -39,8 +40,13 @@ namespace Lunaria
         void QueueTapRelease()
         {
             lastRelease=pressedAt;
+            lastArea=TouchArea.Any;
+            if(app.State.MatureForm && PresentationSource.FromVisual(puppet)!=null && puppet.ActualWidth>0 && puppet.ActualHeight>0){
+                var at=puppet.PointFromScreen(new Point(pressedAt.X,pressedAt.Y));
+                lastArea=DragonVoice.TouchAreaAt(at.X/puppet.ActualWidth,at.Y/puppet.ActualHeight);
+            }
             int pats=tapRun.Release();
-            if(pats>0)PatHere(pats);
+            if(pats>0)PatHere(pats,lastArea);
             pendingClick.Stop();pendingClick.Interval=TimeSpan.FromMilliseconds(GetDoubleClickTime());pendingClick.Start();
         }
 
@@ -56,6 +62,7 @@ namespace Lunaria
 
         void AnimateContact(string pose)
         {
+            if(app.State.MatureForm){AnimateMatureContact(pose);return;}
             switch(pose){
                 case "pat-tuck": Accent(expressionLean,RotateTransform.AngleProperty,1.1,0,-1.1,-.7,0);break;
                 case "pat-horn": Accent(gesture,TranslateTransform.YProperty,.9,0,1.2,.4,0);break;
@@ -69,6 +76,38 @@ namespace Lunaria
                 case "drag-balance": Accent(expressionLean,RotateTransform.AngleProperty,.85,0,1.6,-.7,0);break;
                 case "drag-brace": Accent(expressionLean,RotateTransform.AngleProperty,1,0,-1.7,-.4,0);break;
                 case "drag-land": Accent(gesture,TranslateTransform.YProperty,.8,-1.2,1.1,.4,0);break;
+            }
+        }
+
+        void AnimateMatureContact(string pose)
+        {
+            switch(pose){
+                case "pat-tuck": case "pat-lock": case "pat-ear":
+                    // Turn towards the hand, linger, then draw the loose lock back.
+                    double sign=pose=="pat-ear"?-1:1;
+                    Accent(expressionLean,RotateTransform.AngleProperty,1.95,0,sign*1.05,sign*1.32,sign*.68,0);
+                    Accent(gesture,TranslateTransform.XProperty,1.95,0,sign*1.15,sign*.85,0);
+                    break;
+                case "pat-palm": case "pat-horn":
+                    Accent(gesture,TranslateTransform.YProperty,1.65,0,1.22,.8,.18,0);
+                    Accent(expressionScale,ScaleTransform.ScaleYProperty,1.65,1,.994,.996,1);
+                    break;
+                case "pat-sleeve": case "pat-timeout":
+                    Accent(expressionLean,RotateTransform.AngleProperty,2.3,0,-.7,-1.35,-1.0,0);
+                    Accent(gesture,TranslateTransform.YProperty,2.3,0,.7,1.1,.45,0);
+                    break;
+                case "pat-tail": case "pat-wing":
+                    Accent(gesture,TranslateTransform.XProperty,2.05,0,-1.7,-.55,.36,0);
+                    Accent(expressionLean,RotateTransform.AngleProperty,2.05,0,.84,.45,-.18,0);
+                    break;
+                case "drag-balance": case "drag-brace":
+                    Accent(gesture,TranslateTransform.YProperty,.95,0,-.82,-.42,0);
+                    break;
+                case "drag-land":
+                    if(settlingCarry)break;
+                    Accent(gesture,TranslateTransform.YProperty,1.18,-.7,1.65,1.1,.14,0);
+                    Accent(expressionScale,ScaleTransform.ScaleYProperty,1.18,1,.992,.996,1);
+                    break;
             }
         }
 

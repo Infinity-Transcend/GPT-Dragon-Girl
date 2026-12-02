@@ -8,16 +8,19 @@ namespace Lunaria
     {
         internal readonly string Title, LeftPose, RightPose, LeftWords, RightWords;
         internal readonly double ImageCenterSpacing;
-        EchoDuet(string title,double spacing,string left,string right,string call,string answer)
-        { Title=title;ImageCenterSpacing=spacing;LeftPose=left;RightPose=right;LeftWords=call;RightWords=answer; }
+        readonly string matureCall,matureAnswer;
+        EchoDuet(string title,double spacing,string left,string right,string call,string answer,string fullCall,string fullAnswer)
+        { Title=title;ImageCenterSpacing=spacing;LeftPose=left;RightPose=right;LeftWords=call;RightWords=answer;matureCall=fullCall;matureAnswer=fullAnswer; }
+        internal string Greeting(bool mature){return mature?matureCall:LeftWords;}
+        internal string Reply(bool mature){return mature?matureAnswer:RightWords;}
 
         internal static readonly EchoDuet[] All={
-            new EchoDuet("掌心暗号",168/235.0,"echo-palm-a","echo-palm-b","说好啦，碰一下掌就算找到彼此。","啪！认出你啦，连小指头都对上了。"),
-            new EchoDuet("一颗纸星",172/235.0,"echo-star-a","echo-star-b","这颗星星折得有点歪，还是想送给你。","两只手接好啦。歪的那一角，我最喜欢。"),
-            new EchoDuet("借半边翅",136/235.0,"echo-wing-a","echo-wing-b","这里有点风，往我翅膀底下靠一靠？","嗯，刚好。你听，外面的风声变小了。"),
-            new EchoDuet("袖边回礼",173/235.0,"echo-bow-a","echo-bow-b","这位和我长得很像的小姐，下午茶有空吗？","收到你的邀请。茶杯归我，点心归你。"),
-            new EchoDuet("双人合拍",.88,"violin","bell","我拉短短的一句，你来接最后一拍？","叮。我们刚好一起停在这里。"),
-            new EchoDuet("桌角邮差",.88,"write","letter","这封信只要送到三步远，要贴邮票吗？","我收到啦。邮资就收一个笑窝好了。")
+            new EchoDuet("掌心暗号",168/235.0,"echo-palm-a","echo-palm-b","说好啦，碰一下掌就算找到彼此。","啪！认出你啦，连小指头都对上了。","把手给我。方才人群里，我就是这样认出你的。","掌心还带着茶盏的暖意。你果然先到了。"),
+            new EchoDuet("一颗纸星",172/235.0,"echo-star-a","echo-star-b","这颗星星折得有点歪，还是想送给你。","两只手接好啦。歪的那一角，我最喜欢。","折了颗纸星给你。拆开最后一道褶，里面有字。","原来是今日的日期。那我便收进这一页。"),
+            new EchoDuet("借半边翅",136/235.0,"echo-wing-a","echo-wing-b","这里有点风，往我翅膀底下靠一靠？","嗯，刚好。你听，外面的风声变小了。","近些吧。我这一侧的翅膀正好能遮风。","那我替你托着袖口。我们慢慢过去。"),
+            new EchoDuet("袖边回礼",173/235.0,"echo-bow-a","echo-bow-b","这位和我长得很像的小姐，下午茶有空吗？","收到你的邀请。茶杯归我，点心归你。","茶汤刚好。可赏脸与我坐一盏茶的工夫？","乐意之至。我带了两块桂花糕，恰好对分。"),
+            new EchoDuet("双人合拍",.88,"violin","bell","我拉短短的一句，你来接最后一拍？","叮。我们刚好一起停在这里。","我奏前两句。听见我收弓，你便轻轻落铃。","听见了。留这一缕余响，让窗外的风接下去。"),
+            new EchoDuet("桌角邮差",.88,"write","letter","这封信只要送到三步远，要贴邮票吗？","我收到啦。邮资就收一个笑窝好了。","一封近得不用邮票的信，还请你亲自拆。","原来是约我明日看花。回信就在这里：我会来。")
         };
     }
 

@@ -40,6 +40,7 @@ namespace Lunaria
             NormalizeWeather();
             NormalizeMusic();
             NormalizeGestureHistory();
+            NormalizePastimes();
             NormalizeEchoes();
             if (RoamFrequency<0 || RoamFrequency>2) RoamFrequency=1;
             Scale = double.IsNaN(Scale) || double.IsInfinity(Scale) ? 1 : Math.Max(0.5, Math.Min(2,Scale));

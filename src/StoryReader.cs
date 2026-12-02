@@ -85,7 +85,7 @@ namespace Lunaria
             };
             refresh = delegate {
                 title.Text = story.Title;
-                art.Source = app.Art(story.Art);
+                app.ShowArt(art,story.Art);
                 AutomationProperties.SetName(art, story.Title + "插画");
                 text.Text = chapter == 0 ? story.Opening : chapter == 1 ? chosen.Ending : chosen.Postscript;
                 scroll.ScrollToTop();

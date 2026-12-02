@@ -28,9 +28,9 @@ namespace Lunaria
         private const string Ink = "#30293D", Muted = "#736C80", Accent = "#7558A8", Line = "#E5DFEB", Soft = "#F4F0F8", Paper = "#F9F8FB";
         private string current;
         internal string TrayPage { get; private set; }
-        private static readonly string[] PageKeys = { "home", "gallery", "echoes", "games", "music", "travel", "weather", "planner", "focus", "journal", "settings" };
-        private static readonly string[] PageNames = { "陪伴小屋", "动作图鉴", "分身小庭", "游戏室", "唱片室", "旅行手记", "窗边天气", "日历与闹钟", "专注时光", "随身手帐", "桌宠设置" };
-        private static readonly string[] NavIcons = { "home", "gallery", "echoes", "games", "music", "post", "sky", "calendar", "timer", "journal", "settings" };
+        private static readonly string[] PageKeys = { "home", "gallery", "echoes", "stickers", "games", "music", "travel", "weather", "planner", "focus", "journal", "settings" };
+        private static readonly string[] PageNames = { "陪伴小屋", "动作图鉴", "分身小庭", "聊天表情册", "游戏室", "唱片室", "旅行手记", "窗边天气", "日历与闹钟", "专注时光", "随身手帐", "桌宠设置" };
+        private static readonly string[] NavIcons = { "home", "gallery", "echoes", "sticker", "games", "music", "post", "sky", "calendar", "timer", "journal", "settings" };
         private readonly DispatcherTimer memoDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
         private bool memoDirty;
         private Button nightShortcut;
@@ -78,6 +78,8 @@ namespace Lunaria
             Put(work, body, 1, 0);
             memoDelay.Tick += delegate { FlushMemo(); };
             Closed += delegate { FlushMemo(); };
+            app.FormChanged += OnFormChanged;
+            Closed += delegate { app.FormChanged -= OnFormChanged; };
             IsVisibleChanged += delegate { if (IsVisible) TrayPage = null; else FlushMemo(); };
             ShowPage("home");
         }
@@ -198,6 +200,7 @@ namespace Lunaria
                 switch (key) {
                     case "gallery": view = GalleryPage(); break;
                     case "echoes": view = EchoCourtyard(); break;
+                    case "stickers": view = StickerPage(); break;
                     case "games": view = GamesPage(); break;
                     case "music": view = MusicPage(); break;
                     case "travel": view = TravelPage(); break;
@@ -228,6 +231,12 @@ namespace Lunaria
             day.Text = now.ToString("M 月 d 日   dddd", CultureInfo.GetCultureInfo("zh-CN"));
             Action action;
             if (current != null && updates.TryGetValue(current, out action)) action();
+        }
+
+        void OnFormChanged()
+        {
+            RefreshGalleryForm();
+            Refresh();
         }
 
         private StackPanel HomePage()
@@ -270,20 +279,27 @@ namespace Lunaria
             actions.Children.Insert(0,Pill("打个招呼", delegate {
                 string pose;
                 words.Text=app.GreetingOnRequest(false,out pose);
-                portrait.Source=app.Art(pose);
+                app.ShowArt(portrait,pose);
                 bubble.Visibility=Visibility.Visible;
             },false));
             actions.MaxWidth=380;
             Action<string> ask = delegate(string meter) {
                 string pose;
                 words.Text = app.AskCareMeter(meter, out pose);
-                portrait.Source = app.Art(pose);
+                app.ShowArt(portrait,pose);
                 bubble.Visibility = Visibility.Visible;
             };
             page.IsVisibleChanged += delegate { if (!page.IsVisible) bubble.Visibility = Visibility.Collapsed; };
             var bond = Meter(meters, "亲密度", "#A87596", ask);
             var energy = Meter(meters, "精力", "#8974AF", ask);
             var fullness = Meter(meters, "饱腹感", "#699488", ask);
+            var formRow = new DockPanel { LastChildFill=true };
+            var formButton=Pill(app.SwitchFormLabel,delegate { app.SetForm(!app.MatureForm); },false);
+            DockPanel.SetDock(formButton,Dock.Right);
+            formRow.Children.Add(formButton);
+            var formLabel=Label("",15,Ink,true);
+            formRow.Children.Add(formLabel);
+            page.Children.Add(Card(formRow));
             var chat = new ConversationView(app);
             page.Children.Add(Card(chat));
             var shortcuts = new UniformGrid { Columns = 2, Margin = new Thickness(-4, 15, -4, 0) };
@@ -293,12 +309,16 @@ namespace Lunaria
             Shortcut(shortcuts, "post", "旅行手记", delegate { ShowPage("travel"); }).Text = "一起出门，寄一张明信片";
             Shortcut(shortcuts, "moon", "听个故事", OpenStoryReader).Text = "选一个故事，决定下一页";
             Shortcut(shortcuts, "games", "游戏室", delegate {ShowPage("games");}).Text = "一起摘星、引水，也能合奏风铃和琴";
-            Shortcut(shortcuts, "music", "唱片室", delegate {ShowPage("music");}).Text = "播放自己的本地音乐";
+            Shortcut(shortcuts, "music", "唱片室", delegate {ShowPage("music");}).Text = "听本地歌曲，或去酷狗找歌";
+            Shortcut(shortcuts, "sticker", "聊天表情册", delegate {ShowPage("stickers");}).Text = "挑一张表情，带到聊天里";
             var sky = Shortcut(shortcuts, "sky", "窗边天气", delegate { ShowPage("weather"); });
             Shortcut(shortcuts, "calendar", "日历与闹钟", delegate { ShowPage("planner"); }).Text = "翻月历、记日程、设闹钟";
             string lastPose = "idle";
             updates["home"] = delegate {
                 var s = app.State;
+                formLabel.Text = s.MatureForm ? "当前形态　成熟龙娘" : "当前形态　Q 版龙娘";
+                formButton.Content=app.SwitchFormLabel;
+                AutomationProperties.SetName(formButton,app.SwitchFormLabel);
                 chat.Refresh();
                 focusHint.Text = app.FocusStatus == "idle" ? "开始一段专注时光" : (app.FocusStatus == "paused" ? "已暂停 · " : "进行中 · ") + app.FocusClock;
                 var pending = s.Tasks.FirstOrDefault(t => !t.Done);
@@ -308,7 +328,7 @@ namespace Lunaria
                 if (IsVisible) app.AutoRefreshWeather();
                 string pat=app.TouchPreview;
                 string pose = pat ?? app.CarePose;
-                if (pose != lastPose) { pet.Source = app.Art(pose); lastPose = pose; }
+                if (pose != lastPose) { app.ShowArt(pet,pose); lastPose = pose; }
                 state.Text = pat==null?app.CareCaption:app.TouchPreviewWords;
                 state.TextWrapping = TextWrapping.Wrap;
                 state.MaxWidth = hero.ActualWidth > 0 ? Math.Max(150, hero.ActualWidth - 250) : 285;
@@ -920,6 +940,7 @@ namespace Lunaria
                 sizeLabel.Text = Math.Round(scale.Value * 100) + "%";
             };
             var switches = new List<Action>();
+            switches.Add(Setting(display,"成熟形态","切换龙娘的外形、动作与说话方式",delegate{return app.MatureForm;},delegate{app.SetForm(!app.MatureForm);}));
             syncNightSwitch=Setting(display,"黑夜模式","将陪伴小屋切换为黑底浅色字",delegate{return app.State.NightMode;},ToggleNight);
             switches.Add(syncNightSwitch);
             switches.Add(Setting(display, "窗口置顶", "让她陪在其他窗口前面", delegate { return app.State.AlwaysOnTop; }, delegate { app.State.AlwaysOnTop = !app.State.AlwaysOnTop; app.ApplySettings(); }));
@@ -947,6 +968,19 @@ namespace Lunaria
             };
             switches.Add(Setting(behavior, "自由漫游", "允许她在桌面上散步和飞行", delegate { return app.State.Roam; }, delegate { app.State.Roam = !app.State.Roam; app.ApplySettings(); }));
             behavior.Children.Add(rateRow);
+            var actionFrequency=new ComboBox {MinWidth=94,Padding=new Thickness(5,3,5,3),ItemsSource=PetState.ActionRates};
+            AutomationProperties.SetName(actionFrequency,"自主动作频率");
+            var actionRow=new DockPanel {Margin=new Thickness(0,9,0,5)};
+            var actionText=new StackPanel(); var actionHint=Label("",12,Muted);
+            actionHint.TextWrapping=TextWrapping.Wrap; actionHint.Margin=new Thickness(0,3,10,0);
+            actionText.Children.Add(Label("自主动作频率",14,Ink)); actionText.Children.Add(actionHint);
+            DockPanel.SetDock(actionFrequency,Dock.Right); actionRow.Children.Add(actionFrequency); actionRow.Children.Add(actionText);
+            behavior.Children.Add(actionRow);
+            actionFrequency.SelectionChanged+=delegate {
+                if(!syncing && actionFrequency.SelectedIndex>=0 && actionFrequency.SelectedIndex!=app.State.ActionFrequency) {
+                    app.State.ActionFrequency=actionFrequency.SelectedIndex; app.ApplySettings();
+                }
+            };
             switches.Add(Setting(behavior, "主动问候", "回来或闲下来时，听她聊聊季节与所选地点的天气", delegate {return app.State.ProactiveHello;}, delegate {app.State.ProactiveHello=!app.State.ProactiveHello;app.ApplySettings();}));
             switches.Add(Setting(behavior, "随桌回应", "根据输入节奏和指针动静，偶尔做个应景的小动作。只在本机即时判断。", delegate {return app.State.DeskAwareness;}, delegate {app.State.DeskAwareness=!app.State.DeskAwareness;app.ApplySettings();}));
             switches.Add(Setting(behavior, "安静模式", "减少主动冒出的对话气泡", delegate { return app.State.Quiet; }, delegate { app.State.Quiet = !app.State.Quiet; app.ApplySettings(); }));
@@ -981,6 +1015,8 @@ namespace Lunaria
                     scale.Value = app.State.Scale; sizeLabel.Text = Math.Round(app.State.Scale * 100) + "%";
                     provider.Text = app.ChatModeLabel;
                     frequency.SelectedIndex=app.State.RoamFrequency;
+                    actionFrequency.SelectedIndex=app.State.ActionFrequency;
+                    actionHint.Text=PetState.ActionRateHints[app.State.ActionFrequency];
                     rateHint.Text=PetState.RoamHint(app.State.RoamFrequency);
                     reminderCombo.SelectedIndex = Array.IndexOf(intervals, app.State.ReminderMinutes);
                     foreach (var redraw in switches) redraw();
@@ -1040,11 +1076,12 @@ namespace Lunaria
         private Image HeroArt(Panel hero, string pose, double size)
         {
             var art = new Image {
-                Source = app.Art(pose), Width = size, Height = size - 9, Stretch = Stretch.Uniform,
+                Width = size, Height = size - 9, Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 4, 15, 0), IsHitTestVisible = false
             };
             RenderOptions.SetBitmapScalingMode(art, BitmapScalingMode.HighQuality);
+            app.ShowArt(art,pose);
             hero.Children.Add(art);
             return art;
         }
@@ -1179,6 +1216,7 @@ namespace Lunaria
         private static Viewbox Glyph(string name, string color, double size)
         {
             var map = new Dictionary<string,string> {
+                {"sticker","M3 5 Q3 3 5 3 H15 Q17 3 17 5 V12 L12 17 H5 Q3 17 3 15 Z M12 17 V14 Q12 12 14 12 H17 M6 7 H7 M10 7 H11 M6 10 Q8 12 10 10"},
                 {"echoes","M2 11 C2 8 4 6 7 6 C10 6 12 8 12 11 C12 14 10 16 7 16 C4 16 2 14 2 11 Z M9 4.5 C10 3 11.4 2.5 13 2.5 C15.9 2.5 18 4.7 18 7.5 C18 10 16.7 11.8 14.6 12.5"},
                 {"bell", "M4 14 Q6 12 6 8 A4 4 0 0 1 14 8 Q14 12 16 14 Z M8 16 Q10 19 12 16"},
                 {"belloff", "M6 10 Q6 12 4 14 H12 M8 4 A4 4 0 0 1 14 8 Q14 10 15 12 M8 16 Q10 19 12 16 M2 2 L18 18"},

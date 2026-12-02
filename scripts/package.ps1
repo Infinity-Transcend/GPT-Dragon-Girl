@@ -19,6 +19,10 @@ foreach($cpu in 'win-x86','win-x64','win-arm64'){
     $files.Add($name,(Join-Path $root "vendor\WebView2\$name"))
 }
 
+foreach($relative in (& (Join-Path $PSScriptRoot 'sticker-files.ps1'))){
+    $files.Add($relative,(Join-Path $root $relative))
+}
+
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $dist=[IO.Directory]::CreateDirectory((Join-Path $root 'dist')).FullName

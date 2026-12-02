@@ -19,7 +19,20 @@ $manifestPath = Join-Path $build 'app.manifest'
 $manifest.Save($manifestPath)
 $common = @('/nologo','/langversion:5','/optimize+','/codepage:65001',"/win32manifest:$manifestPath","/win32icon:$root\assets\app.ico","/resource:$root\assets\app.ico,art.app.ico")
 $common += "/resource:$root\assets\drag-drape.ps,art.drag-drape.ps"
+$common += "/resource:$root\assets\mature-drag-drape.ps,art.mature-drag-drape.ps"
+$common += "/resource:$root\assets\mature-carry.ps,art.mature-carry.ps"
+$common += "/resource:$root\assets\piano-upright.bank,piano.upright"
 $common += "/resource:$root\src\NightControls.xaml,Lunaria.NightControls.xaml"
+$sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\UnionMetadata'
+$metadata = Get-ChildItem -Path "$sdkRoot\10.*\Windows.winmd" -ErrorAction SilentlyContinue |
+    Sort-Object { [version]$_.Directory.Name } -Descending | Select-Object -First 1
+if ($metadata) {
+    $common += '/define:KUGOU_SMTC'
+    $common += "/r:$($metadata.FullName)"
+    foreach ($reference in 'System.Runtime','System.Threading.Tasks','System.Runtime.InteropServices.WindowsRuntime','System.Runtime.WindowsRuntime') {
+        $common += "/r:$framework\$reference.dll"
+    }
+}
 $web = Join-Path $root 'vendor\WebView2'
 foreach ($library in 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll') {
     $common += "/r:$web\$library"
@@ -41,17 +54,34 @@ foreach ($reference in 'WindowsBase','PresentationCore','PresentationFramework',
     $common += "/r:$framework\WPF\$reference.dll"
 }
 foreach ($pose in (Get-ChildItem -LiteralPath "$root\assets" -Filter '*.png' -File | Sort-Object Name)) {
+    if ($pose.Name -eq 'mature-carry-sequence.png' -or $pose.Name -match '^mature-pace-(plain|lantern|posy|mail)-(front|back)\.png$') { continue }
     $common += "/resource:$($pose.FullName),art.$($pose.Name)"
 }
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.cs' | ForEach-Object FullName)
 $sources += $versionSource
+$stickerFiles = & (Join-Path $root 'scripts\sticker-files.ps1')
+foreach ($relative in $stickerFiles) {
+    $target = Join-Path $build $relative
+    $source = Get-Item -LiteralPath (Join-Path $root $relative)
+    $existing = Get-Item -LiteralPath $target -ErrorAction SilentlyContinue
+    if (!$existing -or $existing.Length -ne $source.Length -or $existing.LastWriteTimeUtc -ne $source.LastWriteTimeUtc) {
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+        [IO.File]::Copy($source.FullName, $target, $true)
+    }
+}
 $exe = Join-Path $build 'GPT-Dragon-Girl.exe'
-& $compiler @common /target:winexe "/out:$exe" @sources
-if ($LASTEXITCODE -ne 0) { throw 'Application build failed.' }
+function Invoke-DragonCompiler([string]$name, [string[]]$arguments) {
+    # The embedded sprite catalog exceeds the Windows process command line limit.
+    $response = Join-Path $build ($name + '.rsp')
+    $quoted = @($arguments | ForEach-Object { '"' + $_ + '"' })
+    [IO.File]::WriteAllLines($response, [string[]]$quoted, [Text.Encoding]::UTF8)
+    & $compiler ('@' + $response)
+    if ($LASTEXITCODE -ne 0) { throw "$name build failed." }
+}
+Invoke-DragonCompiler 'Application' ($common + @('/target:winexe', "/out:$exe") + $sources)
 if ($Check) {
     $checks = @(Get-ChildItem -LiteralPath (Join-Path $root 'tests') -Filter '*.cs' | ForEach-Object FullName)
-    & $compiler @common /target:exe /main:Lunaria.Checks "/out:$build\Lunaria.Checks.exe" @sources @checks
-    if ($LASTEXITCODE -ne 0) { throw 'Checks build failed.' }
+    Invoke-DragonCompiler 'Checks' ($common + @('/target:exe', '/main:Lunaria.Checks', "/out:$build\Lunaria.Checks.exe") + $sources + $checks)
     & "$build\Lunaria.Checks.exe" "$build\checks.txt" "$build\previews"
     if ($LASTEXITCODE -ne 0) { throw 'A regression check failed.' }
 }

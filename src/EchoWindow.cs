@@ -17,13 +17,14 @@ namespace Lunaria
         Point duetDestination;
         internal int EchoId {get{return echoSeat==null?0:echoSeat.Id;}}
         void InterruptOwnScene(){if(echoSeat==null)app.InterruptScene();}
-        void PatHere(int count){if(echoSeat==null)app.HeadPat(count);else app.PatEcho(this,echoPats,count);}
+        void PatHere(int count,TouchArea area=TouchArea.Any){if(echoSeat==null)app.HeadPat(count,area);else app.PatEcho(this,echoPats,count,area);}
 
         void OpenEchoMenu(ContextMenu menu)
         {
             menu.Items.Add(new MenuItem{Header=Companion.EchoName(EchoId)+" · 分身",IsEnabled=false});
             AddCommand(menu,"摸摸头","♡",delegate{PatHere(1);});
             var walk=AddCommand(menu,"独自散步","♧",delegate{AfterMenuClick(menu,delegate{WalkNow();});});
+            AddMatureWalkMenu(menu);
             var fly=AddCommand(menu,"乘风回旋","✧",delegate{AfterMenuClick(menu,delegate{FlyNow(FlightStyle.Bank);});});
             walk.IsEnabled=fly.IsEnabled=CanWalk();
             AddCommand(menu,"回到本体身旁","⌂",delegate{app.PlaceNewEcho(this);app.Save();});

@@ -116,12 +116,14 @@ namespace Lunaria
         internal string Ambient(PetState state)
         {
             var mood = CareMood.From(state);
+            if (state.MatureForm) return MatureCare(state);
             if (mood == CareMood.Familiar && random.Next(4) == 0) return Vary(QuietLines);
             return Vary(mood.Ambient);
         }
 
         internal string Pat(PetState state)
         {
+            if (state.MatureForm) return state.Sleeping ? "我听见了。让我多枕一会儿月色，醒来再同你说话。" : MatureLine("pat-tuck");
             if (state.Sleeping) return "嗯……尾巴借我当枕头，再睡一小会儿。";
             if (random.Next(3) == 0) return Vary(state.Bond >= 70 ? FamiliarPatLines : PatLines);
             return Vary(CareMood.From(state).Pats);
@@ -129,6 +131,7 @@ namespace Lunaria
 
         internal string Snack(PetState state)
         {
+            if (state.MatureForm) return MatureLine(state.Fullness>=95 ? "full" : state.Fullness<35 ? "mealHungry" : "meal");
             if (state.Fullness >= 95) return Line("full");
             if (state.Fullness >= 35 && state.Fullness < 75 && state.Energy >= 35 && random.Next(3) == 0)
                 return Vary(SnackLines);
@@ -138,6 +141,7 @@ namespace Lunaria
         internal static string RequestedGesture(string text)
         {
             string literal=(text ?? "").Trim().TrimEnd('呀','呢','啊','啦','吧','吗','？','?','!','！','。','～','~');
+            foreach(var action in Pastime.All) if(literal.Contains(action.Title))return action.Key;
             string direct=DailyAction.Requested(literal);
             if(direct!=null) return direct;
             string command = Regex.Replace(literal,
@@ -197,16 +201,16 @@ namespace Lunaria
                 case "喝茶吗": return Line("tea");
             }
             if (Regex.IsMatch(text, "^(你是谁|介绍一下你自己|你叫什么|你叫什么名字|自我介绍)[呀啊呢吗么？?!！。]*$"))
-                return "我叫"+state.CharacterName+"，是住在你桌角的小白龙。喜欢读书、辨星图，还有把难题一点点拆开。桌面右下角要是露出来一截白尾巴，那多半是我。";
+                return state.MatureForm ? "我叫"+state.CharacterName+"。还是那条白龙，换了长裙，也愿意换个慢些的步子陪你。" : "我叫"+state.CharacterName+"，是住在你桌角的小白龙。喜欢读书、辨星图，还有把难题一点点拆开。桌角要是露出来一截白尾巴，那多半是我。";
             if (Regex.IsMatch(text, "^你饿(了)?吗[呀啊呢？?!！。]*$"))
-                return state.Fullness < 35 ? Vary(HungryLines) : state.Fullness >= 80 ? "饱着呢。留一块饼干，晚点我们再分。" : "还好。要是你正好在分点心，给我留个星尖吧。";
+                return state.MatureForm ? MatureLine(state.Fullness<35?"fullnessLow":state.Fullness>=80?"fullnessHigh":"fullnessMid") : state.Fullness < 35 ? Vary(HungryLines) : state.Fullness >= 80 ? "饱着呢。留一块饼干，晚点我们再分。" : "还好。要是你正好在分点心，给我留个星尖吧。";
             if (Regex.IsMatch(text, "^你困(了)?吗[呀啊呢？?!！。]*$"))
                 return state.Sleeping ? "枕头正好托住下巴。让我再眯一会儿吧。" : state.Energy < 35 ? Line("sleepy") :
                     state.Energy < 75 ? Line("energyMid") : Line("energyHigh");
             if (Regex.IsMatch(text, "^(你在(干|做)(什么|嘛|啥)|你怎么样|你还好吗|你现在的状态)[呀啊呢么？?!！。]*$"))
                 return HowAreYou(state, focusStatus, focusClock);
             if (Regex.IsMatch(text, "^(你喜欢(什么|吃什么)|你有什么爱好)[呀啊呢？?!！。]*$"))
-                return "星图、翻得很软的旧书，还有星形饼干。书可以借你，饼干嘛……我们掰开分。";
+                return state.MatureForm ? MatureLine("book") : "星图、翻得很软的旧书，还有星形饼干。书可以借你，饼干嘛……我们掰开分。";
             if (Regex.IsMatch(text, "^(摸摸头|摸头|给你摸摸头)[呀啊呢？?!！。~～]*$"))
                 return Pat(state);
             if (Regex.IsMatch(text, "^(早安|早上好|早呀|早啊)[呀啊？?!！。~～]*$"))
@@ -220,9 +224,9 @@ namespace Lunaria
             if (Regex.IsMatch(text, "^(我)?(做完了|搞定了|终于完成了|完成任务了)[呀啊啦，。！!~～]*$"))
                 return Line("success");
             if (Regex.IsMatch(text, "^(我)?(喜欢你|你好可爱|你(真|好|太)可爱|你真漂亮|好漂亮)[了呀啊呢，。！!~～]*$"))
-                return Vary(ComplimentLines);
+                return state.MatureForm ? MatureLine("compliment") : Vary(ComplimentLines);
             if (Regex.IsMatch(text, "^(谢谢|多谢|辛苦了|谢啦)[你啦呀啊呢，。！!~～]*$"))
-                return Vary(ThanksLines);
+                return state.MatureForm ? MatureLine("thanks") : Vary(ThanksLines);
             if (Regex.IsMatch(text, "^(说|讲)(个|一个)?(笑话|冷笑话)[给我听吧呀啊？?!！。]*$"))
                 return Line("joke");
             return Line("unknown");

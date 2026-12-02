@@ -50,13 +50,14 @@ namespace Lunaria
             browserProfileRoot = directory;
             store = new StateStore(directory);
             State = store.Load();
-            voice = new DragonVoice(rng,State.RecentWeatherGestures);
+            voice = new DragonVoice(rng,State.RecentWeatherGestures,State);
         }
 
         public BitmapSource Art(string key)
         {
             if(key=="drag-brace")key="drag-brace-neutral";
             BitmapSource cached;
+            if (State.MatureForm) key=FormArt.Resolve(key);
             if (images.TryGetValue(key, out cached)) return cached;
             using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("art." + key + ".png"))
             {
@@ -84,8 +85,11 @@ namespace Lunaria
             var menu = new Forms.ContextMenuStrip();
             menu.Font = new Font("Microsoft YaHei UI", 9);
             var openHouse = Add(menu, "打开陪伴手帐", OpenHouse);
+            var form = Add(menu, SwitchFormLabel, () => SetForm(!MatureForm));
+            menu.Opening += delegate { form.Text = SwitchFormLabel; };
             Add(menu, "专注计时", () => OpenPanel("focus"));
             Add(menu, "待办与便笺", () => OpenPanel("journal"));
+            Add(menu, "聊天表情册", () => OpenPanel("stickers"));
             Add(menu, "日历与闹钟", () => OpenPanel("planner"));
             Add(menu, "窗边天气", () => OpenPanel("weather"));
             Add(menu, "游戏室", () => OpenPanel("games"));

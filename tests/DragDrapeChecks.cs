@@ -154,11 +154,11 @@ namespace Lunaria
                 }
                 Expect(head<hem*.03 && pet.DisplayedEchoPose=="drag-brace","Hair, eyes and hands stay registered through the turn ("+head+" / "+hem+", "+pet.DisplayedEchoPose+")");
                 DragSamples(pet,-81,0,280,0,.30);
-                Expect(pet.DisplayedEchoPose==DragPosture.FastRight && pet.DrapeCheckOffset.X<-.04,
+                Expect(pet.RestPlateUnderTest==app.Art(DragPosture.FastRight) && pet.DisplayedEchoPose==DragPosture.FastRight && pet.DrapeCheckOffset.X<-.04,
                     "Fast right drag switches the actual pet and its cloth trails left");
                 Expect(OuterHemFits(pet.DrapePortrait(),true),"The windblown left hem stays inside the rendered portrait at speed");
                 DragSamples(pet,199,0,-315,0,.34);
-                Expect(pet.DisplayedEchoPose==DragPosture.FastLeft && pet.DrapeCheckOffset.X>.04,
+                Expect(pet.RestPlateUnderTest==app.Art(DragPosture.FastLeft) && pet.DisplayedEchoPose==DragPosture.FastLeft && pet.DrapeCheckOffset.X>.04,
                     "Reversing fast drag selects the other original pose and its cloth trails right");
                 Expect(OuterHemFits(pet.DrapePortrait(),false),"The windblown right hem stays inside the rendered portrait at speed");
                 DragSamples(pet,-116,0,0,-121,.34);var up=pet.DrapePortrait();
@@ -169,7 +169,7 @@ namespace Lunaria
                 PumpUntil(()=>pet.DisplayedEchoPose==DragPosture.Brace,"holding still folds wings",2500);
                 pet.ReleaseDrapeCheck();
                 PumpUntil(()=>!pet.HasDrape,"landing cloth settles",3000);
-                Expect(pet.DisplayedEchoPose=="drag-land","Release settles both axes and retires the composition callback");
+                Expect(pet.RestPlateUnderTest==app.Art("drag-land") && pet.DisplayedEchoPose=="drag-land","Release settles both axes and retires the composition callback");
                 Expect(pet.UncapturedLeaveCancelsAfterCheck(),"Physical mouse-leave cancellation resumes after the synthetic drag");
                 app.State.ReducedMotion=true;pet.ApplySettings();pet.BeginDrapeCheck();pet.MoveDrapeCheck(-30,12);
                 Expect(!pet.HasDrape,"Reduced motion keeps the illustrated pickup without dynamic deformation");pet.ReleaseDrapeCheck();

@@ -36,7 +36,7 @@ namespace Lunaria
         readonly Image face=new Image {Width=62,Height=67,Stretch=Stretch.Uniform,Margin=new Thickness(0,0,12,0)};
         readonly Button restart;
         int song, phrase, beat, played;
-        bool finished,closed;
+        bool finished,closed,pedal;
         DateTime nextAside;
         internal PianoWindow(Companion app)
         {
@@ -51,7 +51,7 @@ namespace Lunaria
             header.Children.Add(new Border{Background=new LinearGradientBrush(Color.FromArgb(227,40,28,45),Color.FromArgb(35,40,28,45),0)});
             var intro=new StackPanel{Margin=new Thickness(24,0,18,0),VerticalAlignment=VerticalAlignment.Center};
             intro.Children.Add(Text("月窗电子琴",27,"#FFF7E8",true));
-            intro.Children.Add(Text("照琴键上的字母弹奏。按住延音，松开收音，同时按下可以合奏和弦。",14,"#F1E4EB",false));
+            intro.Children.Add(Text("按字母弹琴，可同时按下组成和弦。按住空格踩下延音踏板，松开收音。",14,"#F1E4EB",false));
             header.Children.Add(intro);DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
 
             var footer=new DockPanel{Margin=new Thickness(20,6,18,6)};
@@ -103,10 +103,14 @@ namespace Lunaria
             restart.Click+=delegate{ResetLesson();};
             PreviewKeyDown+=delegate(object sender,KeyEventArgs e){
                 if(pieces.IsDropDownOpen || Keyboard.Modifiers!=ModifierKeys.None)return;
+                if(e.Key==Key.Space && !pieces.IsKeyboardFocusWithin && !restart.IsKeyboardFocusWithin){
+                    e.Handled=true;if(!e.IsRepeat){pedal=true;audio.Sustain(true);Update();}return;
+                }
                 int i=Array.IndexOf(Keys,e.Key);if(i<0)return;
                 e.Handled=true;if(!e.IsRepeat)Press(i,1);
             };
             PreviewKeyUp+=delegate(object sender,KeyEventArgs e){
+                if(e.Key==Key.Space && pedal){pedal=false;audio.Sustain(false);Update();e.Handled=true;return;}
                 int i=Array.IndexOf(Keys,e.Key);if(i>=0){Release(i,1);e.Handled=true;}
             };
             Activated+=delegate{audio.Warm();Update();};
@@ -144,7 +148,7 @@ namespace Lunaria
         }
         void Say(string pose,string words,bool echo)
         {
-            face.Source=app.Art(pose);voice.Text=words;
+            app.ShowArt(face,pose);voice.Text=words;
             if(echo)app.CheerAtGame(pose,words);
         }
         void Update()
@@ -166,6 +170,7 @@ namespace Lunaria
             string notes=chord.Length==0?"B3 – D5":string.Join(" + ",chord);
             if(chord.Length>5)notes=chord.Length+" 音和弦";
             string soundState=app.State.Quiet?"安静模式":app.State.GameMuted?"游戏音效已静音":app.State.GameVolume<=0?"游戏音量为零":"";
+            if(pedal)notes+="　·　延音踏板";
             tone.Text=soundState.Length==0?notes:notes+"　·　"+soundState;
         }
         void Press(int i,int source)
@@ -181,14 +186,14 @@ namespace Lunaria
                     beat++;
                     if(beat==Phrases[song][phrase].Length){
                         beat=0;phrase++;
-                        if(phrase==Phrases[song].Length){finished=true;Say("cheer","最后一个音还在响呢。你把整首曲子送到我手里啦。",true);}
-                        else Say("happy",phrase%2==1?"这一句我听见啦。下一行谱子已经替你翻好。":"我们合上啦，照你的速度往下弹。",true);
+                        if(phrase==Phrases[song].Length){finished=true;Say("cheer",app.GameAside("pianoEnd","最后一个音还在响呢。你把整首曲子送到我手里啦。"),true);}
+                        else Say("happy",app.GameAside("pianoPhrase",phrase%2==1?"这一句我听见啦。下一行谱子已经替你翻好。":"我们合上啦，照你的速度往下弹。"),true);
                     }
                 }
             }else if(song==0){
                 played++;
                 if(DateTime.UtcNow>=nextAside && sources.Count(s=>s!=0)>=3){
-                    Say("cheer","这几个音叠在一起好暖，我都想把尾巴绕在琴凳旁听了。",true);nextAside=DateTime.UtcNow.AddSeconds(8);
+                    Say("cheer",app.GameAside("pianoChord","这几个音叠在一起好暖，我都想把尾巴绕在琴凳旁听了。"),true);nextAside=DateTime.UtcNow.AddSeconds(8);
                 }else if(played%12==0 && DateTime.UtcNow>=nextAside){
                     Say("violin","这一小段我喜欢。给它留一拍空白，再听听下一句？",true);nextAside=DateTime.UtcNow.AddSeconds(8);
                 }
@@ -202,7 +207,7 @@ namespace Lunaria
         }
         internal void Silence()
         {
-            audio.Silence();
+            pedal=false;audio.Silence();
             for(int i=0;i<Keys.Length;i++){sources[i]=0;if(pulses[i]!=null)pulses[i].Stop();}
             if(keys[Keys.Length-1]!=null)Update();
         }

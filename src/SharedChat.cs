@@ -69,9 +69,10 @@ namespace Lunaria
             int body = raw.IndexOf("\n\n",prefix,StringComparison.Ordinal);
             return body < 0 ? raw : raw.Substring(body + 2);
         }
-        internal static string ComposePetMessage(string text, bool introduce, string context = "", string name = PetState.DefaultName)
+        internal static string ComposePetMessage(string text, bool introduce, string context = "", string name = PetState.DefaultName, bool mature=false)
         {
-            return PetPrefix + "你的名字是「"+name+"」。" + (introduce ? DragonVoice.Instructions : ShortAddress) + context + "\n\n" + text;
+            string manner=introduce ? DragonVoice.PersonaFor(mature) : mature ? DragonVoice.MatureManner : "当前是原来的Q版白龙少女，轻快亲切，"+ShortAddress;
+            return PetPrefix + "你的名字是「"+name+"」。" + manner + context + "\n\n" + text;
         }
 
         static int PetHeaderLength(string text)
@@ -234,7 +235,7 @@ namespace Lunaria
                     return "还没有可供核对的聊天标题与消息，请先在原聊天里说一句话。";
                 string anchor = string.Join("\n",snapshot.Lines.Where(l => l.Role == "user").Reverse().Take(3)
                     .SelectMany(l => UserFacingText(l.Text).Split('\n')).Where(s => s.Trim().Length >= 4).Take(12));
-                string wire = ComposePetMessage(text,!snapshot.Lines.Any(l => l.Role == "user" && l.Text.StartsWith(PetPrefix,StringComparison.Ordinal)),CareContext(),PetName);
+                string wire = ComposePetMessage(text,!snapshot.Lines.Any(l => l.Role == "user" && l.Text.StartsWith(PetPrefix,StringComparison.Ordinal)),CareContext(),PetName,State.MatureForm);
                 string problem = "";
                 string queue = "", client = Guid.NewGuid().ToString("D");
                 // Journal the intent before either transport can accept it. On restart only reconcile receipts.

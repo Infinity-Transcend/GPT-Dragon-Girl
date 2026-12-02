@@ -15,7 +15,7 @@ namespace Lunaria
         internal Point Offset { get { return new Point(x,y); } }
         internal Point Velocity { get { return new Point(windX,windY); } }
         internal void Move(double dx,double dy) { pendingX+=dx; pendingY+=dy; }
-        internal void Step(double elapsed,bool held)
+        internal void Step(double elapsed,bool held,bool mature=false)
         {
             if(elapsed<=0) return;
             double dt=Math.Min(.12,elapsed);
@@ -29,7 +29,7 @@ namespace Lunaria
                 windX+=(targetX-windX)*mix; windY+=(targetY-windY)*mix;
                 // Filter velocity before limiting the bend: coalesced pointer
                 // packets must convey as much wind as many small packets.
-                double bendX=-.112*Math.Tanh(windX/295),bendY=-.049*Math.Tanh(windY/300);
+                double bendX=mature ? -.142*Math.Tanh(windX/400) : -.112*Math.Tanh(windX/295),bendY=-.049*Math.Tanh(windY/300);
                 speedX+=(220*(bendX-x)-23*speedX)*h;
                 speedY+=(255*(bendY-y)-26*speedY)*h;
                 x+=speedX*h; y+=speedY*h;
@@ -41,17 +41,18 @@ namespace Lunaria
 
     internal sealed class DragDrapeEffect : ShaderEffect
     {
-        static readonly PixelShader shader=LoadShader();
+        static readonly PixelShader shader=LoadShader("art.drag-drape.ps");
+        static readonly Lazy<PixelShader> matureShader=new Lazy<PixelShader>(()=>LoadShader("art.mature-drag-drape.ps"));
         static readonly DependencyProperty InputProperty=RegisterPixelShaderSamplerProperty("Input",typeof(DragDrapeEffect),0,SamplingMode.Bilinear);
         static readonly DependencyProperty OffsetProperty=DependencyProperty.Register("Offset",typeof(Point),typeof(DragDrapeEffect),
             new UIPropertyMetadata(new Point(),PixelShaderConstantCallback(0)));
-        static PixelShader LoadShader()
+        static PixelShader LoadShader(string resource)
         {
             var result=new PixelShader();
-            using(var stream=typeof(DragDrapeEffect).Assembly.GetManifestResourceStream("art.drag-drape.ps"))result.SetStreamSource(stream);
+            using(var stream=typeof(DragDrapeEffect).Assembly.GetManifestResourceStream(resource))result.SetStreamSource(stream);
             result.Freeze();return result;
         }
-        internal DragDrapeEffect(){PixelShader=shader;UpdateShaderValue(InputProperty);UpdateShaderValue(OffsetProperty);}
+        internal DragDrapeEffect(bool mature=false){PixelShader=mature ? matureShader.Value : shader;UpdateShaderValue(InputProperty);UpdateShaderValue(OffsetProperty);}
         internal void SetOffset(Point offset){SetValue(OffsetProperty,offset);}
     }
 
@@ -64,7 +65,9 @@ namespace Lunaria
         readonly TranslateTransform carryLag=new TranslateTransform();
         DragDrapeEffect drapeEffect,windblownEffect;
         NativePoint drapePointer;
-        bool drapeAttached;
+        bool drapeAttached,matureFabric,settlingCarry;
+        readonly MatureCarry horizontalCarry=new MatureCarry();
+        MatureCarryEffect horizontalCloth;
 
         void BeginDrape()
         {
@@ -83,7 +86,11 @@ namespace Lunaria
             if(dx==0 && dy==0)return;
             drape.Move(dx,dy);dragPosture.Move(dx,dy);
             if(drapeAttached)return;
-            if(drapeEffect==null){drapeEffect=new DragDrapeEffect();windblownEffect=new DragDrapeEffect();}
+            if(drapeEffect==null || matureFabric!=app.State.MatureForm){
+                matureFabric=app.State.MatureForm;
+                drapeEffect=new DragDrapeEffect(matureFabric);windblownEffect=new DragDrapeEffect(matureFabric);
+            }
+            if(matureFabric && horizontalCloth==null)horizontalCloth=new MatureCarryEffect();
             drapeEffect.SetOffset(new Point());
             windblownEffect.SetOffset(new Point());
             current.Effect=ClothForPose(visiblePose);
@@ -96,8 +103,13 @@ namespace Lunaria
             if(!IsVisible || app.State.ReducedMotion || !visiblePose.StartsWith("drag-",StringComparison.Ordinal)){EndDrape();return;}
             double dt=drapeClock.Elapsed.TotalSeconds;
             if(dt<.005)return;
-            drapeClock.Restart();drape.Step(dt,held);
+            drapeClock.Restart();drape.Step(dt,held,app.State.MatureForm);
             Point bend=drape.Offset;
+            if(app.State.MatureForm){
+                // Brocade takes a wide, low swing; the weight of the skirt
+                // damps its vertical travel while retaining reversals.
+                bend=new Point(bend.X*.86,bend.Y*.72);
+            }
             drapeEffect.SetOffset(bend);
             // These drawings already include a billowing hem. Only its loose
             // tips should move farther; the full neutral sway would push them
@@ -105,9 +117,20 @@ namespace Lunaria
             windblownEffect.SetOffset(new Point(bend.X*.24,bend.Y*.56));
             // The shoulder follows first; the torso and the weighted hem
             // finish catching up after a turn or a release.
-            carryTilt.Angle=bend.X*15;
-            carryLag.X=bend.X*16;
-            carryLag.Y=bend.Y*43;
+            carryTilt.Angle=bend.X*(app.State.MatureForm?8:15);
+            carryLag.X=bend.X*(app.State.MatureForm?11:16);
+            carryLag.Y=bend.Y*(app.State.MatureForm?29:43);
+            if(matureFabric){
+                horizontalCarry.Step(dt,drape.Velocity.X);
+                horizontalCloth.Apply(horizontalCarry,bend.Y);
+                if(HorizontalCarry(visiblePose) || settlingCarry){
+                    // Rotate about the carried upper torso despite the shared rest
+                    // layer's origin at the soles. The hem then follows its own spring.
+                    carryTilt.Angle=-horizontalCarry.Body*2.15;
+                    carryLag.X=horizontalCarry.Body*5.3;
+                    carryLag.Y=.76*horizontalCarry.Tuck+bend.Y*22;
+                }
+            }
             if(held && CanReactToDrag()){
                 dragPosture.Step(drape.Velocity,dt);
                 if(visiblePose!=dragPosture.Pose){
@@ -118,12 +141,22 @@ namespace Lunaria
                     }
                 }
             }
-            if(drape.AtRest)EndDrape();
+            if(drape.AtRest && (!matureFabric || horizontalCarry.AtRest)){
+                bool landed=settlingCarry;
+                EndDrape();
+                if(landed)DisplayPose(basePose);
+            }
         }
 
-        DragDrapeEffect ClothForPose(string pose)
+        static bool HorizontalCarry(string pose)
         {
-            if(pose==DragPosture.FastLeft || pose==DragPosture.FastRight || pose==DragPosture.Drop)
+            return pose==DragPosture.Balance || pose==DragPosture.Brace || pose==DragPosture.FastRight || pose==DragPosture.FastLeft;
+        }
+
+        Effect ClothForPose(string pose)
+        {
+            if(matureFabric && HorizontalCarry(pose))return horizontalCloth;
+            if(pose==DragPosture.Drop || (!app.State.MatureForm && (pose==DragPosture.FastRight || pose==DragPosture.FastLeft)))
                 return windblownEffect;
             return pose!=null && pose.StartsWith("drag-",StringComparison.Ordinal) ? drapeEffect : null;
         }
@@ -141,7 +174,7 @@ namespace Lunaria
             if(!drapeAttached)return;
             StopMotionFrames(RenderDrape);drapeAttached=false;drapeClock.Reset();
             current.Effect=null;previous.Effect=null;drape.Clear();
-            carryLag.X=carryLag.Y=carryTilt.Angle=0;
+            carryLag.X=carryLag.Y=carryTilt.Angle=0;settlingCarry=false;horizontalCarry.Reset();
         }
 
         // A release can land halfway through a dissolve. Carry the actual blend

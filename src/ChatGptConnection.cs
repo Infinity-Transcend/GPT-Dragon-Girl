@@ -185,7 +185,7 @@ namespace Lunaria
                 if(!StillBound(url))return "聊天连接已切换。";
                 if(!snapshot.Ready || snapshot.Generating)return webStatus=snapshot.Status;
                 // Keep the character identity current even after a rename in an existing chat.
-                string wire=ComposePetMessage(text,!DesktopTarget(url) && !snapshot.Messages.Any(m=>m.Role=="user" && PetHeaderLength(m.Text??"")>0),"",PetName);
+                string wire=ComposePetMessage(text,!DesktopTarget(url) && !snapshot.Messages.Any(m=>m.Role=="user" && PetHeaderLength(m.Text??"")>0),"",PetName,State.MatureForm);
                 var last=snapshot.Messages.LastOrDefault();
                 SetWebPending(url,text,last==null?"":last.Id);
                 if(storeError){ClearWebPending(url);return "暂时无法保存送达记录，消息仍在草稿中。";}

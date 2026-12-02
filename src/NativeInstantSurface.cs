@@ -185,19 +185,25 @@ namespace Lunaria
             string title=NativeInstantChatBridge.PairingTitle(code);
             return new[]{title,title+" - ChatGPT",title+" | ChatGPT","ChatGPT - "+title}.Contains(Normal(name),StringComparer.Ordinal);
         }
+        internal static IEnumerable<string> PairingWireNames(string code,string pairingName)
+        {
+            if(!NativeInstantChatBridge.IsPairingCode(code))yield break;
+            yield return NativeInstantChatBridge.Marker(code);
+            foreach(string intro in NativeInstantChatBridge.PairingIntros(code,pairingName))
+                foreach(string text in new[]{intro,intro+"\n你好，打个招呼吧"})
+                    foreach(string separator in new[]{"\n","\r\n"," ","\r",""})
+                        yield return text.Replace("\n",separator);
+        }
+
         internal bool IsBound(string code,string rememberedRoute,string pairingName)
         {
             if(!NativeInstantChatBridge.IsPairingCode(code))return false;
             if(rememberedRoute!=null && string.Equals(rememberedRoute,PublicConversationUrl(),StringComparison.Ordinal))return true;
             if(RoomTitle(Document.Current.Name,code))return true;
-            string marker=NativeInstantChatBridge.Marker(code);
+
             var transcript=Transcript();
             if(transcript!=null) {
-                string prompt=NativeInstantChatBridge.PairingPrompt(code,pairingName);
-                var variants=new List<string>{marker};
-                foreach(string text in new[]{prompt,prompt+"\n你好，打个招呼吧"}) {
-                    variants.AddRange(new[]{text,text.Replace("\n","\r\n"),text.Replace("\n"," "),text.Replace("\n","\r"),text.Replace("\n","")});
-                }
+                var variants=PairingWireNames(code,pairingName).ToArray();
                 // Match only a known wire message. This query does not retrieve the
                 // content of any unpaired conversation while looking for the marker.
                 var hits=transcript.FindAll(TreeScope.Descendants,new AndCondition(OfType(ControlType.Text),Names(variants)));
@@ -297,9 +303,12 @@ namespace Lunaria
         }
         internal static List<SharedLine> DisplayMessages(List<SharedLine> rows,string code,string pairingName=PetState.DefaultName)
         {
-            string intro=NativeInstantChatBridge.PairingPrompt(code,pairingName);
-            foreach(var line in rows.Where(r=>r.Role=="user" && r.Text.StartsWith(intro,StringComparison.Ordinal)))
-                line.Text=Normal(line.Text.Substring(intro.Length));
+            var intros=NativeInstantChatBridge.PairingIntros(code,pairingName).ToArray();
+            foreach(var line in rows.Where(r=>r.Role=="user")) {
+                string value=Normal(line.Text);
+                var intro=Array.Find(intros,p=>value==p || value.StartsWith(p+"\n",StringComparison.Ordinal));
+                if(intro!=null)line.Text=Normal(value.Substring(intro.Length));
+            }
             var visible=rows.Where(r=>r.Text.Length>0).ToList();
             return visible.Skip(Math.Max(0,visible.Count-80)).ToList();
         }

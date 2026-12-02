@@ -50,7 +50,7 @@ namespace Lunaria
         private readonly Random random;
         private readonly System.Diagnostics.Stopwatch walkingClock = new System.Diagnostics.Stopwatch();
         private DateTime nextWalk, nextGesture;
-        private string lastIdleGesture;
+        private int previousActionFrequency = -1;
         private DateTime lastInput = DateTime.UtcNow;
         internal bool CanOfferHello {get {return !walking && !waitingForManualWalk && !pressed && !menuOpen && !IsMouseOver &&
             !poseTimer.IsEnabled && balloon.Visibility!=Visibility.Visible && (DateTime.UtcNow-lastInput).TotalSeconds>15;}}
@@ -153,6 +153,7 @@ namespace Lunaria
             speechTimer.Tick += delegate { speechTimer.Stop(); balloon.Visibility = Visibility.Collapsed; };
             heartbeat.Interval = TimeSpan.FromSeconds(2);
             heartbeat.Tick += delegate { ConsiderActivity(); };
+            pastimeBeat.Tick += FinishPastime;
             AttachPointerInput();
             MouseRightButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                 CancelTapRun(); Touch(); ShowMenu(); e.Handled = true;
@@ -172,6 +173,7 @@ namespace Lunaria
                 StartActivity();
             };
             Closed += delegate {
+                pastimeBeat.Stop();
                 EndDrape();
                 InterruptOwnScene();
                 initialized = false;
@@ -225,6 +227,9 @@ namespace Lunaria
                     }));
             }
             ApplyNativeStyle();
+            if(previousActionFrequency!=app.State.ActionFrequency) {
+                previousActionFrequency=app.State.ActionFrequency; ScheduleGesture();
+            }
             if(previousFrequency!=app.State.RoamFrequency || previousRoam!=app.State.Roam) {
                 previousFrequency=app.State.RoamFrequency; previousRoam=app.State.Roam; ScheduleWalk();
             }
@@ -260,11 +265,11 @@ namespace Lunaria
             if (!force && motionEnabled == enabled) return;
             motionEnabled = enabled;
             bool sleeping = visiblePose == "sleep";
-            double period = sleeping ? 4.8 : 3.4;
-            Loop(breath, ScaleTransform.ScaleYProperty, 1, sleeping ? 1.016 : 1.012, period, enabled);
+            double period = sleeping ? 4.8 : app.State.MatureForm ? 4.25 : 3.4;
+            Loop(breath, ScaleTransform.ScaleYProperty, 1, app.State.MatureForm ? 1.006 : sleeping ? 1.016 : 1.012, period, enabled);
             Loop(breath, ScaleTransform.ScaleXProperty, 1, .997, period, enabled);
             Loop(lean, RotateTransform.AngleProperty, -.35, .35, 4.6, enabled && !sleeping);
-            Loop(floatOffset, TranslateTransform.YProperty, 0, -1.8, period, enabled && !sleeping);
+            Loop(floatOffset, TranslateTransform.YProperty, 0, app.State.MatureForm ? -.65 : -1.8, period, enabled && !sleeping);
             if (!enabled)
             {
                 EndDrape();
@@ -313,7 +318,7 @@ namespace Lunaria
             if (!string.IsNullOrEmpty(pose))
             {
                 if (pose == "sleep" || pose == "focus" || pose == "idle") basePose = pose;
-                DisplayPose(pose);
+                DisplayPose(app.State.ReducedMotion && Pastime.Has(pose) ? pose+"-end" : pose);
                 if (pose != basePose)
                 {
                     poseTimer.Interval = TimeSpan.FromSeconds(5);
@@ -350,8 +355,17 @@ namespace Lunaria
         private void DisplayPose(string pose, bool crossfade = true)
         {
             if (pose == visiblePose) return;
-            BitmapSource art = app.Art(pose) ?? app.Art("idle");
-            if (art == null) return;
+            if(app.State.MatureForm && pose==DragPosture.Land && HorizontalCarry(visiblePose)){
+                if(drapeAttached && !app.State.ReducedMotion){settlingCarry=true;visiblePose=pose;return;}
+                pose=basePose;
+            }
+            pastimeBeat.Stop(); pendingPastime=null;
+            if(app.State.MatureForm && (settlingCarry || HorizontalCarry(visiblePose)) && HorizontalCarry(pose)){
+                settlingCarry=false;visiblePose=pose;return;
+            }
+            settlingCarry=false;
+            BitmapSource art=app.Art(pose) ?? app.Art("idle");
+            if(art==null)return;
             bool sleepChanged = (visiblePose == "sleep") != (pose == "sleep");
             var outgoing = crossfade ? DragOutgoingPortrait(pose) : null;
             ChangeDrapeLayers(pose, outgoing != null && outgoing != current.Source);
@@ -402,7 +416,7 @@ namespace Lunaria
         private void PlayGesture(string pose)
         {
             ResetGesture();
-            if(PlayWeatherGesture(pose)) return;
+            if(PlayPastime(pose) || PlayWeatherGesture(pose)) return;
             switch (pose)
             {
                 case "scene-sleeve-0":
@@ -572,7 +586,7 @@ namespace Lunaria
             }
             return nextStyle;
         }
-        private void ScheduleGesture() { nextGesture = DateTime.UtcNow.AddSeconds(random.Next(36, 79)); }
+        private void ScheduleGesture() { nextGesture = app.State.ActionFrequency==0 ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(PetState.IdleSeconds(app.State.ActionFrequency,random)); }
 
         private void Press(object sender, MouseButtonEventArgs e)
         {
@@ -682,17 +696,22 @@ namespace Lunaria
             echoMenu.Items.Add(summon);
             echoMenu.Items.Add(courtyard);
             menu.Items.Add(echoMenu);
+            AddCommand(menu, app.SwitchFormLabel, "✧", delegate {
+                AfterMenuClick(menu, delegate { app.SetForm(!app.MatureForm); });
+            });
             menu.Items.Add(new Separator());
             AddCommand(menu, "摸摸头", "♡", delegate { app.Act("pet"); });
             AddCommand(menu, "喂点心", "♧", delegate { app.Act("feed"); });
             AddCommand(menu, "一起玩", "♫", delegate { app.OpenPanel("games"); });
             AddCommand(menu, "唱片室", "♪", delegate { app.OpenPanel("music"); });
+            AddCommand(menu, "聊天表情册", "✉", delegate { app.OpenPanel("stickers"); });
             bool sleeping = basePose == "sleep";
             AddCommand(menu, sleeping ? "叫醒她" : "小睡片刻", "☾", delegate { app.Act(sleeping ? "wake" : "sleep"); });
             var takeWalk = AddCommand(menu, "立即散步", "♧", delegate {
                 AfterMenuClick(menu, delegate { WalkNow(); });
             });
             takeWalk.IsEnabled = CanWalk();
+            AddMatureWalkMenu(menu);
             var takeFlight = AddCommand(menu, "展翅飞行", "✧", delegate {
                 AfterMenuClick(menu, delegate { FlyNow(); });
             });
@@ -736,7 +755,7 @@ namespace Lunaria
             var scenes = new MenuItem { Header = "三幕小剧场", Padding = new Thickness(6, 4, 14, 4) };
             foreach (var shelf in ActionScene.Shelves) {
                 var group=new MenuItem {Header=shelf};
-                foreach(var item in ActionScene.All) {
+                foreach(var item in ActionScene.ForForm(app.State.MatureForm)) {
                     if(item.Shelf!=shelf) continue;
                     var scene=item;
                     var choice=new MenuItem {Header=scene.Title};
@@ -823,10 +842,9 @@ namespace Lunaria
                 if (random.Next(3) == 0) BeginFlight(false); else BeginWalk(false,UpcomingStroll());
                 return;
             }
-            if (app.State.Quiet || DateTime.UtcNow < nextGesture) return;
+            if (!app.IdleActionsAllowed || DateTime.UtcNow < nextGesture) return;
             if (app.TryAmbientScene(this, DateTime.UtcNow, false)) return;
-            string pose = app.IdleCarePose(lastIdleGesture);
-            lastIdleGesture = pose;
+            string pose = app.DrawIdleAction();
             DisplayPose(pose);
             PlayGesture(pose);
             poseTimer.Interval = TimeSpan.FromSeconds(pose == "tea" || pose == "write" ? 5 : 3.5);
@@ -834,7 +852,7 @@ namespace Lunaria
             ScheduleGesture();
         }
 
-        public void WalkNow(Stroll style=null)
+        public void WalkNow(Stroll style=null,Vector? direction=null)
         {
             EndFlight(false);
             if (!IsVisible) Show();
@@ -842,27 +860,40 @@ namespace Lunaria
             if (basePose == "sleep") { Say("等我睡醒，再一起散散步……", "sleep"); return; }
             if (basePose == "focus") { Say("这页还没读完呢，专注结束再一起走走。", "focus"); return; }
             EndWalk();
-            BeginWalk(true,style ?? Stroll.Plain);
+            BeginWalk(true,style ?? Stroll.Plain,direction);
         }
 
         internal void WarmWalk(Stroll style=null)
         {
             style=style ?? Stroll.Plain;
-            if (app.State.ReducedMotion || preparedStyle==style) return;
+            if (app.State.ReducedMotion || app.State.MatureForm || preparedStyle==style) return;
             preparedStyle=style;
             preparingWalk=app.WalkFramesFor(style);
         }
 
-        private async void BeginWalk(bool manual,Stroll style=null)
+        private async void BeginWalk(bool manual,Stroll style=null,Vector? direction=null)
         {
             if (!CanWalk() || menuOpen || (!manual && !app.State.Roam)) return;
             style=style ?? Stroll.Plain;
+            requestedStroll=style; requestedWalkDirection=direction;
             int version=++activityVersion;
             waitingForWalk=true;
             waitingForManualWalk=manual;
             try {
-                WarmWalk(style);
-                var frames=await preparingWalk;
+                // A model command or a startup caller can arrive on the owning
+                // STA before WPF has installed its dispatcher context. Resume
+                // this bake on that dispatcher before touching any visuals.
+                if(!(System.Threading.SynchronizationContext.Current is DispatcherSynchronizationContext)){
+                    await Dispatcher.Yield(DispatcherPriority.Normal);
+                    if(version!=activityVersion || !CanWalk())return;
+                }
+                BitmapSource[] frames;
+                if(app.State.MatureForm){
+                    frames=await app.MatureSteps(style);
+                }else{
+                    WarmWalk(style);
+                    frames=await preparingWalk;
+                }
                 if(version!=activityVersion || !CanWalk() || menuOpen || (!manual && !app.State.Roam)) return;
                 walkFrames=frames;
             } catch(TaskCanceledException) {return;}
@@ -873,24 +904,38 @@ namespace Lunaria
             if (!GetWindowRect(hwnd, out rect)) return;
             NativeRect area = WorkArea(MonitorFromWindow(hwnd, 2));
             pixelsPerUnit = rect.Width / DesignWidth;
-            double stride = style.Stride * puppet.Height / walkFrames[0].PixelHeight * pixelsPerUnit;
-            int preferredSteps = random.Next(6, 12);
-            double distance = preferredSteps * stride * .5;
-            int minX = area.Left, maxX = Math.Max(minX, area.Right - rect.Width);
-            int dir = random.Next(2) == 0 ? -1 : 1;
-            if ((dir < 0 && rect.Left - minX < distance) || (dir > 0 && maxX - rect.Left < distance))
-                dir = rect.Left - minX > maxX - rect.Left ? -1 : 1;
             startX = rect.Left;
             walkY = rect.Top;
             ScheduleWalk();
-            if (stride <= 0) return;
-            int room = dir > 0 ? maxX - startX : startX - minX;
-            int stepsThatFit = Math.Min(preferredSteps, (int)Math.Floor(2 * room / stride));
-            if (stepsThatFit < 1) return;
-            walkCycles = stepsThatFit * .5;
-            targetX = startX + dir * (int)Math.Round(walkCycles * stride);
+            int dir;
+            if(app.State.MatureForm){
+                var bounds=new Rect(area.Left,area.Top,Math.Max(0,area.Width-rect.Width),Math.Max(0,area.Height-rect.Height));
+                var start=new Point(rect.Left,rect.Top);
+                var route=MatureWalkRoute.Plan(bounds,start,MatureGait.StrideFor(style)*puppet.Height/512*pixelsPerUnit,random,direction);
+                if(route==null){
+                    if(manual) Say("这边已经到桌沿了。我们换个方向，慢慢走吧。",basePose);
+                    return;
+                }
+                targetX=(int)Math.Round(route.Finish.X);
+                walkCycles=route.Cycles;dir=route.Heading.X<0 ? -1 : 1;
+            }else{
+                double stride = style.Stride * puppet.Height / walkFrames[0].PixelHeight * pixelsPerUnit;
+                if(stride<=0)return;
+                int preferredSteps = random.Next(6, 12);
+                double distance = preferredSteps * stride * .5;
+                int minX = area.Left, maxX = Math.Max(minX, area.Right - rect.Width);
+                dir = random.Next(2) == 0 ? -1 : 1;
+                if ((dir < 0 && rect.Left - minX < distance) || (dir > 0 && maxX - rect.Left < distance))
+                    dir = rect.Left - minX > maxX - rect.Left ? -1 : 1;
+                int room = dir > 0 ? maxX - startX : startX - minX;
+                int stepsThatFit = Math.Min(preferredSteps, (int)Math.Floor(2 * room / stride));
+                if (stepsThatFit < 1) return;
+                walkCycles = stepsThatFit * .5;
+                targetX = startX + dir * (int)Math.Round(walkCycles * stride);
+            }
             poseTimer.Stop(); speechTimer.Stop(); balloon.Visibility = Visibility.Collapsed;
             walking = true; manualWalk = manual; stepIndex = -1; previousWindowX = startX;
+            WalkDirection=new Vector(dir,0);
             particles.Children.Clear();
             facing.ScaleX = dir;
             ShowStep(0);
@@ -905,7 +950,8 @@ namespace Lunaria
             if (!walking) return;
             if (!IsVisible || (!manualWalk && (!app.State.Roam || IsMouseOver)) || app.State.ReducedMotion)
             { EndWalk(); return; }
-            double cycle = WalkCycle.PhaseAt(walkingClock.Elapsed.TotalSeconds, walkCycles,WalkingStyle.Period);
+            double period=app.State.MatureForm ? MatureGait.PeriodFor(WalkingStyle) : WalkingStyle.Period;
+            double cycle = WalkCycle.PhaseAt(walkingClock.Elapsed.TotalSeconds, walkCycles,period);
             double exact = startX + (targetX - startX) * (cycle / walkCycles);
             int x = (int)Math.Round(exact);
             if (x != previousWindowX)
@@ -918,15 +964,17 @@ namespace Lunaria
             if (cycle >= walkCycles) EndWalk();
         }
 
+        MatureGaze walkGaze;
         private void ShowStep(double cycle)
         {
-            int index = WalkCycle.FrameAt(cycle);
-            if (stepIndex != index)
-            {
-                stepIndex = index;
-                walkingSprite.Source = walkFrames[index];
-            }
-            if(echoSeat==null)app.ShowWalkFrame(walkFrames[index], cycle, walkCycles, facing.ScaleX > 0);
+            int index = (int)Math.Round((cycle-Math.Floor(cycle))*walkFrames.Length)%walkFrames.Length;
+            if(stepIndex < 0)
+                walkGaze = app.State.MatureForm ? new MatureGaze(app.Art(MatureWalkRoute.Plate(WalkingStyle)), WalkingStyle, random) : null;
+            var frame = walkGaze == null ? walkFrames[index] : walkGaze.Frame(walkFrames[index], index,
+                stepIndex < 0 ? 0 : walkingClock.Elapsed.TotalSeconds);
+            stepIndex = index;
+            if(walkingSprite.Source != frame) walkingSprite.Source = frame;
+            if(echoSeat==null)app.ShowWalkFrame(frame, cycle, walkCycles, facing.ScaleX > 0);
         }
 
         private static void LayerOpacity(UIElement layer, double value, bool animate)
@@ -948,7 +996,7 @@ namespace Lunaria
             walking = false; manualWalk = false;
             StopMotionFrames(OnWalkRender);
             walkingClock.Reset();
-            gaitOffset.X = 0;
+            gaitOffset.X = gaitOffset.Y = 0;
             bool animate = initialized && IsVisible && !app.State.ReducedMotion;
             ResetGesture();
             DisplayPose(basePose, false);

@@ -63,6 +63,12 @@ namespace Lunaria
                 expect(Checks.ArcadeFind<TextBlock>(piano,t=>t.Text.StartsWith("C4 + E4 + G4"))!=null,"A, D and G enter a simultaneous triad through production key events");
                 KeyStroke(piano,Key.D,false);
                 expect(Checks.ArcadeFind<TextBlock>(piano,t=>t.Text.StartsWith("C4 + G4"))!=null,"Releasing one piano key preserves the two remaining notes");
+                KeyStroke(piano,Key.Space,true);KeyStroke(piano,Key.A,false);KeyStroke(piano,Key.G,false);
+                expect(Checks.ArcadeFind<TextBlock>(piano,t=>t.Text.StartsWith("B3 – D5　·　延音踏板"))!=null,
+                    "Space holds the sustain pedal as the final keys lift");
+                KeyStroke(piano,Key.Space,false);
+                expect(Checks.ArcadeFind<TextBlock>(piano,t=>t.Text.StartsWith("B3 – D5") && !t.Text.Contains("踏板"))!=null,
+                    "Releasing Space lifts the damper pedal");
                 piano.Silence();
                 var choice=Checks.ArcadeFind<ComboBox>(piano,c=>AutomationProperties.GetName(c)=="选择弹奏曲目");choice.SelectedIndex=3;
                 expect(Checks.ArcadeFind<TextBlock>(piano,t=>t.Text.Contains("已静音") || t.Text.Contains("安静模式"))!=null,"Muted instrument explains the active sound setting");

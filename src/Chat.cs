@@ -16,7 +16,7 @@ namespace Lunaria
 {
     public sealed partial class Companion
     {
-        string Persona { get { return "你的名字是「"+PetName+"」。" + DragonVoice.Instructions + " 此连接只接收聊天文字并生成答复。"; } }
+        string Persona { get { return "你的名字是「"+PetName+"」。" + DragonVoice.PersonaFor(State.MatureForm) + " 此连接只接收聊天文字并生成答复。"; } }
         readonly List<Dictionary<string,string>> history = new List<Dictionary<string,string>>();
         readonly JavaScriptSerializer json = new JavaScriptSerializer();
         static readonly HttpClient cloud = Client(true);
@@ -164,7 +164,7 @@ namespace Lunaria
             string instantHelp="在 ChatGPT 桌面端的「聊天」中新建一段空白对话，选择「即时」，然后点「在空白聊天中配对」。已有专属聊天可复制配对词并在其中发送。配好后点「保存连接」。";
             desktop.Click+=delegate { info.Text=NativeInstantChatBridge.Open(); };
             copy.Click+=delegate {
-                try{RememberInstantPair(pairingCode);Clipboard.SetText(NativeInstantChatBridge.PairingPrompt(pairingCode,State.InstantPairingName));Save();
+                try{RememberInstantPair(pairingCode);Clipboard.SetText(NativeInstantChatBridge.PairingPrompt(pairingCode,State.InstantPairingName,State.MatureForm));Save();
                     info.Text="已复制。请在桌宠专属的普通即时聊天中粘贴并发送，再回来保存连接。";}
                 catch(System.Runtime.InteropServices.ExternalException){info.Text="剪贴板正在使用，请稍后再试。";}
             };
@@ -177,7 +177,9 @@ namespace Lunaria
                     RememberInstantPair(pairingCode);Save();
                     if(storeError){info.Text="暂时无法保存配对标记，请稍后重试。";return;}
                     info.Text="正在检查普通聊天、即时模式和空白输入框…";
-                    var result=await Task.Run(()=>NativeInstantChatBridge.PairNew(pairingCode,"你好，打个招呼吧",State.InstantPairingName));
+                    string nameAtPairing=State.InstantPairingName;
+                    bool matureAtPairing=State.MatureForm;
+                    var result=await Task.Run(()=>NativeInstantChatBridge.PairNew(pairingCode,"你好，打个招呼吧",nameAtPairing,matureAtPairing));
                     info.Text=result.Status+(result.Confirmed ? " 回到这里点「保存连接」即可在小屋继续聊。" : "");
                 }catch(Exception){info.Text="配对尚未确认。请核对原聊天，也可以复制配对词手动配对。";}
                 finally{pairing=false;provider.IsEnabled=instantRow.IsEnabled=save.IsEnabled=true;}

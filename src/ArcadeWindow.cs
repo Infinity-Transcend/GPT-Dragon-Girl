@@ -106,7 +106,7 @@ namespace Lunaria
             AutomationProperties.SetName(b,label);return b;
         }
         static void SetLabel(Button b,string text){b.Content=text;AutomationProperties.SetName(b,text);}
-        void Say(string art,string words){if(pose!=art){pose=art;portrait.Source=app.Art(art);}response.Text=words;}
+        void Say(string art,string words){if(pose!=art){pose=art;app.ShowArt(portrait,art);}response.Text=words;}
         void Together(string art,string words){Say(art,words);app.CheerAtGame(art,words);}
         void UpdateActions()
         {
@@ -229,13 +229,13 @@ namespace Lunaria
                 info.Text="再听一次示范";UpdateActions();After(1050);return;
             }
             step++;info.Text="轮到你  ·  "+step+" / "+tune.Count;
-            if(step<tune.Count){Say("happy",step%2==1?"嗯，就是这个音。我轻轻点头给你打拍子。":"我们合上啦。余下的几声慢慢来。");After(270);return;}
+            if(step<tune.Count){Say("happy",app.GameAside("chimeBeat",step%2==1?"嗯，就是这个音。我轻轻点头给你打拍子。":"我们合上啦。余下的几声慢慢来。"));After(270);return;}
             points+=Math.Max(12,(18+4*tier)*tune.Count-4*attempts);attempts=0;Light(-1);
             if(round==5){Finish();return;}
             app.Sound(GameCue.Combo,round);stage=Stage.Between;
             progress.Text="第 "+round+" 段完成   ·   "+points+" 分";
             info.Text="准备好再听下一段。";
-            Together("cheer",round%2==0?"刚才那几声一前一后，像两只鸟在回信。最后一封是你寄的。":"合得真整齐！我差点开心得把自己尾巴上的小铃也摇响了。");UpdateActions();
+            Together("cheer",app.GameAside("chimePhrase",round%2==0?"刚才那几声一前一后，像两只鸟在回信。最后一封是你寄的。":"合得真整齐！我差点开心得把自己尾巴上的小铃也摇响了。"));UpdateActions();
         }
         void BuildCanal()
         {
@@ -294,9 +294,9 @@ namespace Lunaria
             int after=board.Wet.Count(v=>v);
             app.Sound(after>before?GameCue.Water:GameCue.Turn,after%6);
             if(board.Complete){Finish();return;}
-            if(after>before)Together("water",after>before+1?"一下子接通了好几格！听，水声已经走在我们前头了。":
+            if(after>before)Together("water",app.GameAside("canalFlow",after>before+1?"一下子接通了好几格！听，水声已经走在我们前头了。":
                 after==1?"第一股泉水进来啦。你转石板，我替你看看弯道。":
-                board.Turns%2==0?"又多了一段水光。你看，花苞都朝我们这边偏了一点。":"水把苔藓都打湿了。我沿着你开的路去接下一滴。");
+                board.Turns%2==0?"又多了一段水光。你看，花苞都朝我们这边偏了一点。":"水把苔藓都打湿了。我沿着你开的路去接下一滴。"));
             else if(after<before)Say("think","刚才那股水停在上一个转角。没关系，再转一圈就能试别的路。");
             else if(board.Turns%3==0)Say("flower","我守着花圃，你从蓝绿色的水头往前找。时间够，我们慢慢转。");
         }
@@ -314,7 +314,7 @@ namespace Lunaria
             app.RecordArcade(bells,points);app.Sound(GameCue.Finish);
             progress.Text=(bells?"合奏完成":"花圃通水")+"   ·   "+points+" 分";
             info.Text=bells?"五段旋律已经合奏完毕。":"一共转动 "+board.Turns+" 次，请她指路 "+board.Hints+" 次。";
-            Together(bells?"violin":"flower",bells?"最后一个音落下的时候，我特意停了一拍。想多听一会儿你的余音。":"开花啦！这一朵是我们一起浇开的。我画进手帐，把你的名字写在旁边。");
+            Together(bells?"violin":"flower",app.GameAside(bells?"chimeEnd":"canalEnd",bells?"最后一个音落下的时候，我特意停了一拍。想多听一会儿你的余音。":"开花啦！这一朵是我们一起浇开的。我画进手帐，把你的名字写在旁边。"));
             UpdateActions();
         }
         void PauseResume()

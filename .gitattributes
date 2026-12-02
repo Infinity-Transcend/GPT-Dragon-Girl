@@ -8,4 +8,5 @@
 *.ico binary
 *.ps binary
 *.dll binary
+*.bank binary
 vendor/WebView2/*.txt -text -whitespace

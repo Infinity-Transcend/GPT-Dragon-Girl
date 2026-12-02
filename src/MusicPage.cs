@@ -45,6 +45,7 @@ namespace Lunaria
             controls.Children.Add(buttons);
             var error=Label("",13,"#8F454B");error.TextWrapping=TextWrapping.Wrap;controls.Children.Add(error);
             var playerFrame=Card(controls);playerFrame.Margin=new Thickness(0,9,0,12);page.Children.Add(playerFrame);
+            page.Children.Add(KugouCard());
 
             var library=new StackPanel();
             var count=Label("",12,Muted);library.Children.Add(Section("本地曲库",count));

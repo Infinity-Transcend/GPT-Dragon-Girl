@@ -77,8 +77,12 @@ namespace Lunaria
             DailyAction action;
             return DailyAction.ByKey.TryGetValue(group,out action) ? action.Words : library[group];
         }
-        internal string Line(string group) { return Vary(LinesFor(group)); }
-        internal bool IsGesture(string id) { return id == "wave" || Array.IndexOf(GestureKeys,id) >= 0; }
+        internal string Line(string group) {
+            Pastime action;
+            if(group!=null && Pastime.ByKey.TryGetValue(group,out action))return Mature ? action.MatureLine : action.QLine;
+            return Mature ? MatureLine(group) : Vary(LinesFor(group));
+        }
+        internal bool IsGesture(string id) { return id == "wave" || Array.IndexOf(GestureKeys,id) >= 0 || Pastime.Has(id); }
         internal static readonly string[] GestureKeys = new[] {
             "stretch", "tea", "star", "curtsy", "yawn", "cheer", "write", "peek",
             "lantern", "telescope", "violin", "flower", "origami", "rain", "bake", "letter",

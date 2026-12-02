@@ -53,12 +53,12 @@ namespace Lunaria
         {
             int part=hour<5 ? 0 : hour<11 ? 1 : hour<14 ? 2 : hour<18 ? 3 : hour<22 ? 4 : 5;
             pose=part==0 || part==5 ? "lantern" : part==2 ? "picnic" : part==3 ? "tea" : "wave";
-            return Vary(ClockLines[part]);
+            return Mature ? Greeting(hour) : Vary(ClockLines[part]);
         }
         internal string WeekGreeting(DayOfWeek day,out string pose)
         {
             pose=day==DayOfWeek.Saturday || day==DayOfWeek.Sunday ? "map" : "write";
-            return Vary(WeekLines[(int)day]);
+            return Mature ? "星期"+"日一二三四五六"[(int)day]+"好。"+Vary(GentleWeek) : Vary(WeekLines[(int)day]);
         }
         internal static int WeatherGroup(WeatherReport r) {
             if(r.Code>=95) return 2;
@@ -72,22 +72,26 @@ namespace Lunaria
         }
         internal string DeskGreeting(PetState state, WeatherPlace city, bool currentWeather, DateTime local, bool returned, out string pose)
         {
-            string prefix=returned ? Vary(WelcomeBack) : "";
+            string prefix=returned ? (random.Next(2)==0 ? ReadHelloPage(7,out pose) : Mature ? MatureLine("return") : Vary(WelcomeBack)) : "";
             int choice=random.Next(10);
             if(city!=null && city.Report!=null && currentWeather && (choice<5 || returned)) {
                 var r=city.Report;
                 pose=WeatherGesture(r);
-                return prefix+city.Name+"的天气卡写着"+WeatherFeed.Summary(r.Code)+"，"+r.Temperature.ToString("0.#",CultureInfo.InvariantCulture)+"°C。"+WeatherActionLine(r,pose);
+                // Keep the displayed action's own line as the last words of the greeting.
+                string detail=random.Next(2)==0 ? Vary((Mature ? ElegantWeather : ChibiWeather)[WeatherGroup(r)])+Line(pose) : WeatherActionLine(r,pose);
+                return prefix+city.Name+"的天气卡写着"+WeatherFeed.Summary(r.Code)+"，"+r.Temperature.ToString("0.#",CultureInfo.InvariantCulture)+"°C。"+detail;
             }
+            if(returned && choice<3)return ReadHelloPage(7,out pose);
+            if(random.Next(2)==0)return prefix+IllustratedHello(city,local,out pose);
             if(choice==5 || choice==6) return prefix+ClockGreeting(local.Hour,out pose);
             if(choice==7) return prefix+WeekGreeting(local.DayOfWeek,out pose);
             if(choice==8) return prefix+CareGreeting(state,local.Hour,out pose);
             if(city!=null && Math.Abs(city.Latitude)<20) {
-                pose="wave"; return prefix+local.Month+"月见。"+Vary(MonthNotes);
+                pose="wave"; return prefix+local.Month+"月见。"+Vary(Mature ? MonthHello : MonthNotes);
             }
             int season=SeasonOf(local.Month,city==null?1:city.Latitude);
             pose=SeasonGesture(season);
-            return prefix+Vary(Seasons[season])+Line(pose);
+            return prefix+Vary((Mature ? QuietSeason : Seasons)[season])+Line(pose);
         }
     }
 
@@ -140,9 +144,9 @@ namespace Lunaria
             if(now<nextAmbient) return;
             nextAmbient=now.AddMinutes(rng.Next(12,21));
             if(TryAmbientScene(pet,now,true)) return;
-            if(rng.Next(4)!=0) GreetAtDesk(false);
+            if(State.ActionFrequency==0 || rng.Next(4)!=0) GreetAtDesk(false);
             else if(rng.Next(3)!=0) pet.Say(voice.Ambient(State),CareMood.From(State).Pose);
-            else PerformGesture(IdleCarePose(null));
+            else PerformGesture(DrawIdleAction());
         }
 
         // Both idle schedulers draw from one cooldown. Extra residents never add rolls.
@@ -158,13 +162,14 @@ namespace Lunaria
 
         private bool TryAmbientScene(PetWindow origin, DateTime now, bool greeting, Func<bool> desktopReady)
         {
-            if(origin==null || origin!=pet || now<nextInterlude || State.Quiet || State.ReducedMotion ||
+            if(State.ActionFrequency==0 || origin==null || origin!=pet || now<nextInterlude || State.Quiet || State.ReducedMotion ||
                 !State.ProactiveHello || State.Sleeping || FocusStatus!="idle" || EchoEncounterActive ||
                 SceneRunning || ArcadeEngaged || alarmNotice!=null || (studio!=null && studio.IsKeyboardFocusWithin)) return false;
             if(rng.Next(greeting?6:18)!=0 || !desktopReady()) return false;
             var candidates=IdleSceneChoices(State,previousInterlude);
-            previousInterlude=candidates[rng.Next(candidates.Length)];
-            nextInterlude=now.AddMinutes(rng.Next(30,39));
+            string next=DrawVaried(Array.ConvertAll(candidates,s=>s.Key),recentAmbientScenes,rng,null);
+            previousInterlude=Array.Find(candidates,s=>s.Key==next);
+            nextInterlude=now.AddMinutes(State.ActionFrequency==1 ? rng.Next(45,61) : State.ActionFrequency==3 ? rng.Next(15,22) : rng.Next(30,39));
             nextAmbient=now.AddMinutes(rng.Next(12,21));
             PlayScene(previousInterlude);
             return true;
@@ -172,7 +177,7 @@ namespace Lunaria
         internal static ActionScene[] IdleSceneChoices(PetState state,ActionScene last)
         {
             bool tired=state.Energy<40 || state.Fullness<25;
-            return Array.FindAll(ActionScene.All,scene=>scene!=last && (!tired || scene.Key=="sleeve" ||
+            return Array.FindAll(ActionScene.ForForm(state.MatureForm),scene=>(last==null || scene.Key!=last.Key) && (!tired || scene.Key=="sleeve" ||
                 scene.Key=="pillow" || scene.Key=="shellphone" || scene.Key=="paperboat" || scene.Key=="lullaby"));
         }
     }

@@ -133,7 +133,7 @@ namespace Lunaria
             echoes.Clear();contacts.Clear();echoesAttached=false;
         }
         internal void PlaceNewEcho(PetWindow echo){if(pet!=null)echo.MoveBeside(pet);}
-        internal void PatEcho(PetWindow echo,TouchRhythm rhythm,int count)
+        internal void PatEcho(PetWindow echo,TouchRhythm rhythm,int count,TouchArea area=TouchArea.Any)
         {
             if(State.Sleeping || FocusStatus!="idle")return;
             if(!rhythm.Register(encounterClock.Elapsed.TotalSeconds,count))return;
@@ -142,9 +142,12 @@ namespace Lunaria
                 string words=echo.EchoId==1?"听见啦！铃音用一声小铃回你的拍子。":
                     echo.EchoId==2?"星笺收到。我把这个小纸角折进去，写上今天的日期。":
                     "找得到绒雪吗？给你看半张脸，另一半还在翅膀后面笑呢。";
+                if(MatureForm) words=echo.EchoId==1?"借我一拍。你落指，我落铃，我们便算合奏过了。":
+                    echo.EchoId==2?"你看，折痕里藏得住今日的一个小念头。替你收好了。":
+                    "翼缘摸起来微凉吧？靠里一些，这里暖和。";
                 echo.Say(rhythm.Speak?words:null,key);return;
             }
-            string pose=voice.TouchPose(rhythm.Stage);
+            string pose=voice.TouchPose(rhythm.Stage,area);
             echo.ContactPose(pose,rhythm.Speak?voice.TouchWords(pose,State):null,true);
         }
         static int PairKey(int a,int b){return Math.Min(a,b)*4+Math.Max(a,b);}
@@ -163,7 +166,7 @@ namespace Lunaria
             if(meeting!=null){
                 if(!speaker.InDuet(speakerVersion) || !listener.InDuet(listenerVersion) || now>=meetingEnd){EndMeeting();}
                 if(meeting!=null && now>=responseAt){
-                    speaker.DuetWords(null);listener.DuetWords(meeting.RightWords);responseAt=double.PositiveInfinity;
+                    speaker.DuetWords(null);listener.DuetWords(meeting.Reply(MatureForm));responseAt=double.PositiveInfinity;
                 }
             }
             var windows=new List<PetWindow>{pet};windows.AddRange(echoes.Values);
@@ -183,7 +186,7 @@ namespace Lunaria
                     bool left=a.OnLeftOf(b,ar,br);
                     speaker=left?a:b;listener=left?b:a;
                     meeting=duets.Draw(rng,EchoDeck.Affinity(a.EchoId,b.EchoId));
-                    speakerVersion=speaker.StartDuet(meeting.LeftPose,meeting.LeftWords);
+                    speakerVersion=speaker.StartDuet(meeting.LeftPose,meeting.Greeting(MatureForm));
                     listenerVersion=listener.StartDuet(meeting.RightPose,null);
                     speaker.MakeRoomForDuet(listener,meeting.ImageCenterSpacing);
                     responseAt=now+2.25;meetingEnd=now+5.5;nextMeeting=now+11;

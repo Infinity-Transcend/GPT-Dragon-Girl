@@ -59,13 +59,13 @@ namespace Lunaria
                 Expect(combo.IsDropDownOpen && selected==combo.SelectedIndex && (Color)ColorConverter.ConvertFromString("#F5F3F8")==((SolidColorBrush)combo.Foreground).Color,
                     "Night combo keeps selection, keyboard popup and light text");
                 combo.IsDropDownOpen=false;
-                foreach(string key in new[]{"home","gallery","echoes","games","music","travel","weather","planner","focus","journal","settings"}){
+                foreach(string key in new[]{"home","gallery","echoes","games","music","stickers","travel","weather","planner","focus","journal","settings"}){
                     house.ShowPage(key);ThemeLayout(house);
                     var panel=FindChild<Border>(house,b=>b.IsVisible && b.CornerRadius.TopLeft>=10 &&
                         b.Background is SolidColorBrush && ((SolidColorBrush)b.Background).Color==HouseTheme.Parse("#202026"));
                     if(panel==null)throw new InvalidOperationException("No themed card on "+key);
                 }
-                Expect(true,"All eleven house pages honour night mode, including pages opened after the switch");
+                Expect(true,"All twelve house pages honour night mode, including pages opened after the switch");
                 var dialog=houseApp.ChatSettingsWindow();
                 try{
                     dialog.Show();ThemeLayout(dialog);

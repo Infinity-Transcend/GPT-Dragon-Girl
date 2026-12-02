@@ -7,17 +7,29 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace Lunaria
 {
     public partial class StudioWindow
     {
+        internal void RefreshGalleryForm()
+        {
+            ScrollViewer old;
+            if(!pages.TryGetValue("gallery",out old)) return;
+            // Collapsing first detaches the live scene, walking and flight handlers.
+            old.Visibility=Visibility.Collapsed;
+            body.Children.Remove(old);
+            pages.Remove("gallery");
+            if(current=="gallery") ShowPage("gallery");
+        }
+
         private StackPanel GalleryPage()
         {
             var page = new StackPanel();
             var hero = Hero("#43384F", "#6D5A7F");
             hero.Height = 187;
-            var first = ActionScene.Find("shellphone");
+            var first = ActionScene.Find("shellphone",app.State.MatureForm);
             var art = HeroArt(hero, first.Art(0), 180);
             AutomationProperties.SetName(art, "图鉴动作预览");
             var before = new Image { Width=art.Width, Height=art.Height, Stretch=art.Stretch,
@@ -78,11 +90,12 @@ namespace Lunaria
                 if(style==null || app.WalkingStyle!=style) return;
                 // Fit the whole short journey beside the text, preserving the same
                 // ratio of shoe movement to horizontal travel as on the desktop.
-                double scale = Math.Min(171.0 / frame.PixelHeight, 212.0 / (frame.PixelWidth + cycles * style.Stride));
+                double stride=app.State.MatureForm ? MatureGait.StrideFor(style)*frame.PixelHeight/512 : style.Stride;
+                double scale = Math.Min(171.0/frame.PixelHeight,212.0/(frame.PixelWidth+cycles*stride));
                 art.Width = scale * frame.PixelWidth; art.Height = scale * frame.PixelHeight;
                 art.Source = frame;
                 orientation.ScaleX = toRight ? 1 : -1;
-                stepOffset.X = -(toRight ? cycles - phase : phase) * style.Stride * scale;
+                stepOffset.X = (toRight?phase-cycles:-phase)*stride*scale;
             };
             Action<double,double,bool,FlightStyle> followFlight = delegate(double elapsed,double duration,bool right,FlightStyle pose) {
                 if (selected != (pose==FlightStyle.Bank?"fly-bank":"fly")) return;
@@ -106,7 +119,19 @@ namespace Lunaria
                 art.Source=next;
                 quote.Text=(stage+1)+"/"+scene.Beats.Length+" · "+scene.Beats[stage].Name+"　"+scene.Beats[stage].Line;
             };
+            var finishPreview=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(1120)};
+            finishPreview.Tick+=delegate {
+                finishPreview.Stop();
+                if(!page.IsVisible || !Pastime.Has(selected))return;
+                if(!app.State.ReducedMotion) {
+                    before.Source=art.Source;
+                    before.BeginAnimation(OpacityProperty,new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(210)));
+                    art.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(210)));
+                }
+                art.Source=app.Art(selected+"-end");
+            };
             page.IsVisibleChanged += delegate {
+                if(!page.IsVisible)finishPreview.Stop();
                 app.WalkFrameShown -= follow;
                 app.SceneChanged -= followScene; app.FlightFrameShown -= followFlight;
                 if (page.IsVisible) {
@@ -118,14 +143,15 @@ namespace Lunaria
                 }
             };
             Action<string, string> choose = delegate(string key, string label) {
+                finishPreview.Stop();
                 app.InterruptScene();
                 selected = key;
-                var scene=ActionScene.Find(key);
+                var scene=ActionScene.Find(key,app.State.MatureForm);
                 var style=Stroll.Find(key);
                 stop.Visibility=Visibility.Collapsed; flying.Visibility=Visibility.Collapsed;
                 art.Visibility=Visibility.Visible; before.BeginAnimation(OpacityProperty,null);
                 art.BeginAnimation(OpacityProperty,null);
-                orientation.ScaleX = 1; stepOffset.X = 0;
+                orientation.ScaleX = 1; stepOffset.X = stepOffset.Y = 0;
                 art.Width = 180; art.Height = 171;
                 copy.Margin = new Thickness(23, 14, style!=null ? 230 : 192, 14);
                 art.Source = app.Art(scene==null ? key : scene.Art(0));
@@ -140,6 +166,10 @@ namespace Lunaria
                         app.State.Sleeping ? "先叫醒我，再一起出发吧。" : key=="fly" ? "翅膀展开，带你去看看高处的风。" : key=="fly-bank" ? "手给我，我借上升的风绕一道弧，再轻轻落回来。" : style.Line;
                 } else {
                     quote.Text = app.PerformGesture(key);
+                    if(Pastime.Has(key)) {
+                        if(app.State.ReducedMotion)art.Source=app.Art(key+"-end");
+                        else if(page.IsVisible)finishPreview.Start();
+                    }
                 }
                 foreach (var tile in tiles) {
                     bool active = tile.Key == selected;
@@ -177,7 +207,7 @@ namespace Lunaria
                     key == selected ? "#9883AB" : Line, 12, new Thickness(6, 6, 6, 10));
                 tiles.Add(key, frame);
                 var button = ButtonShell(label, false);
-                var show = ActionScene.Find(key);
+                var show = ActionScene.Find(key,app.State.MatureForm);
                 if (show!=null) {
                     string hint="对她说「"+show.Requests[0]+"」";
                     button.ToolTip=hint;
@@ -195,7 +225,7 @@ namespace Lunaria
             var shelfButtons=new Dictionary<string,Button>();
             Action<string> showShelf=delegate(string shelf) {
                 stageTiles.Children.Clear();
-                foreach(var scene in ActionScene.All) {
+                foreach(var scene in ActionScene.ForForm(app.State.MatureForm)) {
                     tiles.Remove(scene.Key);
                     if(scene.Shelf==shelf) addTile(stageTiles,scene.Key,scene.Title,scene.Art(1));
                 }
@@ -214,6 +244,25 @@ namespace Lunaria
             showShelf(first.Shelf);
             FillWeatherShelf(weatherShelf, addTile, tiles);
             for (int i=0; i<poses.GetLength(0); i++) addTile(atlas,poses[i,0],poses[i,1],poses[i,0]);
+            var pastimesTitle=Label("她的闲趣",18,Ink,true); pastimesTitle.Margin=new Thickness(0,15,0,4);
+            page.Children.Add(pastimesTitle);
+            var tabs=new WrapPanel(); var cards=new UniformGrid {Columns=3,Margin=new Thickness(-4,3,-4,8)};
+            page.Children.Add(tabs); page.Children.Add(cards);
+            var choices=new List<Button>();
+            Action<int> openShelf=delegate(int index) {
+                foreach(var item in Pastime.All)tiles.Remove(item.Key);
+                cards.Children.Clear();
+                foreach(var item in Pastime.All)if(item.Shelf==index)addTile(cards,item.Key,item.Title,item.Key+"-end");
+                for(int i=0;i<choices.Count;i++) {
+                    choices[i].Background=Brush(i==index ? Accent : Soft);
+                    choices[i].Foreground=TextBrush(i==index ? "#FFFFFF" : Ink);
+                }
+            };
+            for(int i=0;i<Pastime.Shelves.Length;i++) {
+                int index=i; var tab=Pill(Pastime.Shelves[i],delegate {openShelf(index);},false);
+                choices.Add(tab); tabs.Children.Add(tab);
+            }
+            openShelf(0);
             return page;
         }
     }

@@ -12,7 +12,7 @@ namespace Lunaria
         { Name = name; Line = line; Milliseconds = ms; }
     }
 
-    internal sealed class ActionScene
+    internal sealed partial class ActionScene
     {
         internal readonly string Key, Shelf, Title, Invitation;
         internal static readonly string[] Shelves = { "桌边奇遇", "巧手作坊", "桌角剧场", "亲昵片刻" };
@@ -91,16 +91,17 @@ namespace Lunaria
                 new SceneBeat("请登船","小船靠岸。第一张船票送你，船长的位置也给你留着。",3300))
         };
 
-        internal static ActionScene Find(string key) { return Array.Find(All, scene => scene.Key == key); }
+        internal static ActionScene[] ForForm(bool mature) { return mature ? MatureEdition.Scenes : All; }
+        internal static ActionScene Find(string key, bool mature=false) { return Array.Find(ForForm(mature), scene => scene.Key == key); }
         static readonly string[] Prefixes = {"可以给我","能不能","可不可以","可以","能","请你","给我","请","来个"};
-        internal static ActionScene Requested(string message, string name = PetState.DefaultName)
+        internal static ActionScene Requested(string message, string name = PetState.DefaultName, bool mature=false)
         {
             string s = message.Trim().TrimEnd('？','?','！','!','。','呀','啊','吧','嘛','～','~','吗','呢');
             if (s.StartsWith(name+"，",StringComparison.Ordinal) || s.StartsWith(name+",",StringComparison.Ordinal)) s=s.Substring(name.Length+1).TrimStart();
             string prefix;
             while ((prefix = Array.Find(Prefixes, p => s.StartsWith(p,StringComparison.Ordinal))) != null)
                 s = s.Substring(prefix.Length).TrimStart();
-            return Array.Find(All, scene => scene.Requests.Contains(s));
+            return Array.Find(ForForm(mature), scene => scene.Title==s || scene.Requests.Contains(s));
         }
     }
 
@@ -115,10 +116,10 @@ namespace Lunaria
 
         internal string PlayRequestedScene(string message)
         {
-            var scene = ActionScene.Requested(message,PetName);
+            var scene = ActionScene.Requested(message,PetName,State.MatureForm);
             if (scene == null) {
                 string key=DragonVoice.RequestedGesture(message ?? "");
-                if(key==null || !DailyAction.ByKey.ContainsKey(key)) return null;
+                if(key==null || (!DailyAction.ByKey.ContainsKey(key) && !Pastime.Has(key))) return null;
                 voice.CloseStory();
                 if(State.Sleeping) return "我先把这个动作记下啦。睡醒再做给你看。";
                 if(FocusStatus!="idle") return "等这一段专注结束，我再做给你看。";
@@ -142,6 +143,7 @@ namespace Lunaria
             InterruptScene();
             if (State.Sleeping) return "她抱着月牙枕睡着了。等她醒来，再一起演这出小戏。";
             if (FocusStatus != "idle") return "这出小戏给你留着。等专注结束，我就演给你看。";
+            scene = ActionScene.Find(scene.Key,State.MatureForm);
             CurrentScene = scene; SceneStage = 0;
             if (sceneClock == null) {
                 sceneClock = new DispatcherTimer(DispatcherPriority.Normal);
@@ -161,6 +163,16 @@ namespace Lunaria
             sceneClock.Interval = TimeSpan.FromMilliseconds(beat.Milliseconds);
             sceneClock.Start();
             PublishScene(scene,SceneStage);
+        }
+
+        internal void RefreshSceneForm()
+        {
+            if(CurrentScene==null) return;
+            CurrentScene=ActionScene.Find(CurrentScene.Key,State.MatureForm);
+            presentingScene=true;
+            try { if(pet!=null) pet.Say(CurrentScene.Beats[SceneStage].Line,CurrentScene.Art(SceneStage)); }
+            finally { presentingScene=false; }
+            PublishScene(CurrentScene,SceneStage);
         }
 
         internal void AdvanceScene()

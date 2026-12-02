@@ -28,6 +28,8 @@ jobs:
       - name: Compile, test and package
         shell: powershell
         run: .\build.ps1 -Check -Package
+      - name: Check the release ZIP against the public source
+        run: python scripts/check-public-tree.py --package
       - uses: actions/upload-artifact@v4
         with:
           name: windows-package
@@ -42,6 +44,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: windows-package
@@ -52,4 +58,8 @@ jobs:
           set -eu
           package="GPT-Dragon-Girl-${GITHUB_REF_NAME}-windows.zip"
           sha256sum --check "$package.sha256"
-          gh release create "$GITHUB_REF_NAME" "$package" "$package.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "GPT龙娘 $GITHUB_REF_NAME"
+          notes=--generate-notes
+          if [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = tag ]; then
+            notes=--notes-from-tag
+          fi
+          gh release create "$GITHUB_REF_NAME" "$package" "$package.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag "$notes" --title "GPT龙娘 $GITHUB_REF_NAME"

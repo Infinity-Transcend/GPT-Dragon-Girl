@@ -54,6 +54,14 @@ namespace Lunaria
                 EmbeddedArtwork(app);
                 new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 CheckNaming(profile);
+                CheckMatureMotion(profile);
+                CheckMatureGaze(profile);
+                CheckMatureVoice(profile);
+                CheckFormSwitch(profile);
+                CheckMatureShared(profile);
+                CheckStickerRoom(profile);
+                CheckPastimeEdition(profile);
+                KugouAudioChecks.Run(Expect);
                 CheckReleaseSettings(profile);
                 CheckTrayRestore(profile);
                 CheckTouches(profile);
@@ -83,12 +91,16 @@ namespace Lunaria
             }
             finally
             {
-                if (Directory.Exists(profile))
+                try
                 {
-                    foreach (string suffix in new[] { "", ".bak", ".tmp" })
-                        File.Delete(Path.Combine(profile, "companion.xml" + suffix));
-                    Directory.Delete(profile);
+                    if (Directory.Exists(profile)) {
+                        foreach (string suffix in new[] { "", ".bak", ".tmp" })
+                            File.Delete(Path.Combine(profile, "companion.xml" + suffix));
+                        Directory.Delete(profile);
+                    }
                 }
+                catch (IOException error) { results.Add("FAIL Temporary profile cleanup: " + error.Message); result = 1; }
+                catch (UnauthorizedAccessException error) { results.Add("FAIL Temporary profile cleanup: " + error.Message); result = 1; }
             }
             string report = string.Join(Environment.NewLine, results) + Environment.NewLine;
             Console.Write(report);
@@ -440,7 +452,7 @@ namespace Lunaria
             try
             {
                 var pageImages = new HashSet<string>();
-                foreach (string page in new[] { "home", "gallery", "echoes", "games", "music", "travel", "weather", "planner", "focus", "journal", "settings" })
+                foreach (string page in new[] { "home", "gallery", "echoes", "games", "music", "stickers", "travel", "weather", "planner", "focus", "journal", "settings" })
                 {
                     studio.ShowPage(page); studio.Refresh();
                     Expect(pageImages.Add(Snapshot(studio, page, snapshots)), "Distinct rendered studio page / " + page);
@@ -458,6 +470,11 @@ namespace Lunaria
             }
             finally { studio.Close(); }
 
+            CheckStarRound(app,snapshots);
+        }
+
+        private static void CheckStarRound(Companion app,string snapshots)
+        {
             var game = new StarGame(app);
             try
             {

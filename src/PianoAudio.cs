@@ -15,17 +15,18 @@ namespace Lunaria
         readonly AutoResetEvent wake=new AutoResetEvent(false);
         readonly int[] strikes=new int[Count], heard=new int[Count], age=new int[Count], tailAge=new int[Count];
         readonly bool[] down=new bool[Count];
-        readonly double[] level=new double[Count], tailGain=new double[Count], release=new double[Count],mix=new double[Frames];
-        readonly short[] pcm=new short[Frames];
+        readonly double[] level=new double[Count], tailGain=new double[Count], release=new double[Count],mix=new double[Frames*2];
+        readonly short[] pcm=new short[Frames*2];
         Thread worker;
         volatile bool stopping, unavailable, warm, ready;
         int blocks;
+        bool pedal;
         internal int Submitted {get{return Volatile.Read(ref blocks);}}
         internal bool Unavailable {get{return unavailable;}}
         internal bool Ready {get{return ready;}}
         internal PianoAudio(PetState state){
             this.state=state;
-            for(int i=0;i<Count;i++)release[i]=Math.Exp(-1/(Rate*(.053+(74-ConcertPiano.Midi[i])*.0009)));
+            for(int i=0;i<Count;i++)release[i]=Math.Exp(-1/(Rate*(.066+(74-ConcertPiano.Midi[i])*.0012)));
         }
         bool Audible {get{return !state.Quiet && !state.GameMuted && state.GameVolume>0;}}
         internal void On(int i)
@@ -46,9 +47,10 @@ namespace Lunaria
         internal void Warm(){lock(sync){if(!stopping && Audible){warm=true;WakeWorker();}}}
         internal void Suspend(){lock(sync){warm=false;Silence();if(!stopping)wake.Set();}}
         internal void Off(int i){lock(sync){down[i]=false;}}
+        internal void Sustain(bool held){lock(sync){pedal=held;}}
         internal void Silence()
         {
-            lock(sync){Array.Clear(down,0,Count);Array.Clear(level,0,Count);Array.Clear(tailGain,0,Count);Array.Copy(strikes,heard,Count);}
+            lock(sync){pedal=false;Array.Clear(down,0,Count);Array.Clear(level,0,Count);Array.Clear(tailGain,0,Count);Array.Copy(strikes,heard,Count);}
         }
         bool Render()
         {
@@ -56,6 +58,7 @@ namespace Lunaria
                 if(!Audible){Silence();return false;}
                 Array.Clear(mix,0,mix.Length);
                 var samples=ConcertPiano.Tones;
+                var rightSamples=ConcertPiano.RightTones;
                 bool any=false;
                 for(int n=0;n<strikes.Length;n++){
                     if(strikes[n]!=heard[n]){
@@ -66,15 +69,17 @@ namespace Lunaria
                     }
                     if(level[n]<.0001 && tailGain[n]<.0001)continue;
                     any=true;
-                    var note=samples[n];
+                    var note=samples[n];var right=rightSamples[n];
                     for(int i=0;i<Frames;i++){
                         if(tailAge[n]<note.Length && tailGain[n]>=.0001){
-                            mix[i]+=note[tailAge[n]++]*tailGain[n];
+                            mix[i*2]+=note[tailAge[n]]*tailGain[n];
+                            mix[i*2+1]+=right[tailAge[n]++]*tailGain[n];
                             tailGain[n]*=.995;
                         }else tailGain[n]=0;
                         if(age[n]>=note.Length){level[n]=0;continue;}
-                        mix[i]+=note[age[n]++]*level[n];
-                        if(!down[n] && age[n]>Rate/30)level[n]*=release[n];
+                        mix[i*2]+=note[age[n]]*level[n];
+                        mix[i*2+1]+=right[age[n]++]*level[n];
+                        if(!down[n] && !pedal && age[n]>Rate/30)level[n]*=release[n];
                     }
                 }
                 double gain=Math.Max(0,Math.Min(100,state.GameVolume))*.01;
@@ -103,7 +108,7 @@ namespace Lunaria
             var samples=ConcertPiano.Tones;
             while(!stopping) {
                 wake.WaitOne();if(stopping)break;
-                var fmt=new Format {tag=1,channels=1,rate=Rate,bytes=2*Rate,align=2,bits=16};
+                var fmt=new Format {tag=1,channels=2,rate=Rate,bytes=4*Rate,align=4,bits=16};
                 IntPtr device;
                 if(waveOutOpen(out device,uint.MaxValue,ref fmt,wake.SafeWaitHandle.DangerousGetHandle(),IntPtr.Zero,CallbackEvent)!=0){
                     unavailable=true;Silence();continue;
@@ -125,8 +130,8 @@ namespace Lunaria
             var headers=new IntPtr[3];var data=new IntPtr[3];var prepared=new bool[3];var sent=new bool[3];
             try{
                 for(int i=0;i<3;i++){
-                    data[i]=Marshal.AllocHGlobal(Frames*2);headers[i]=Marshal.AllocHGlobal(bytes);
-                    Marshal.StructureToPtr(new Header{data=data[i],size=Frames*2},headers[i],false);
+                    data[i]=Marshal.AllocHGlobal(Frames*4);headers[i]=Marshal.AllocHGlobal(bytes);
+                    Marshal.StructureToPtr(new Header{data=data[i],size=Frames*4},headers[i],false);
                     prepared[i]=waveOutPrepareHeader(device,headers[i],bytes)==0;
                     if(!prepared[i]){unavailable=true;Silence();return;}
                 }
@@ -134,14 +139,14 @@ namespace Lunaria
                 // Prime the Windows mixer when the player opens the instrument.
                 // This keeps device startup off the first musical key press.
                 if(warm && Audible) {
-                    Array.Clear(pcm,0,Frames);Marshal.Copy(pcm,0,data[slot],Frames);
+                    Array.Clear(pcm,0,pcm.Length);Marshal.Copy(pcm,0,data[slot],pcm.Length);
                     if(waveOutWrite(device,headers[slot],bytes)==0){sent[slot]=true;slot=1;}
                 }
                 ready=true;
                 while(!stopping){
                     bool queued=sent[slot] && (Marshal.ReadInt32(headers[slot],flagOffset)&1)==0;
                     if(!queued && Render()){
-                        Marshal.Copy(pcm,0,data[slot],Frames);
+                        Marshal.Copy(pcm,0,data[slot],pcm.Length);
                         if(waveOutWrite(device,headers[slot],bytes)!=0){unavailable=true;Silence();return;}
                         unavailable=false;Interlocked.Increment(ref blocks);
                         sent[slot]=true;slot=(slot+1)%3;

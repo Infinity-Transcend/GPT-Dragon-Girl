@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -75,8 +76,10 @@ namespace Lunaria
 
     internal sealed class FlightSprite : FrameworkElement
     {
-        readonly BitmapSource body,wing,crouch;
-        readonly BitmapSource[] feathers,cloth,dance;
+        readonly Companion app;
+        BitmapSource body,wing,crouch;
+        BitmapSource[] feathers,cloth,dance;
+        readonly Dictionary<string,BitmapSource[]> matureArt = new Dictionary<string,BitmapSource[]>();
         FlightStyle style;
         readonly LinearGradientBrush nearEdge = new LinearGradientBrush(Colors.White,Colors.Transparent,new Point(222,0),new Point(275,0)) {
             MappingMode=BrushMappingMode.Absolute
@@ -86,11 +89,17 @@ namespace Lunaria
 
         internal FlightSprite(Companion app)
         {
+            this.app=app;
+            IsHitTestVisible=false;
+            RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality);
+        }
+
+        void PrepareSmallForm()
+        {
+            if(body!=null)return;
             body=app.Art("flight-body"); wing=app.Art("flight-wing"); crouch=app.Art("flight-crouch");
             feathers=Strips(wing,8); cloth=Strips(body,10);
             dance=Strips(app.Art("flight-dance-body"),12);
-            IsHitTestVisible=false;
-            RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality);
         }
 
         static BitmapSource[] Strips(BitmapSource art,int n)
@@ -151,6 +160,8 @@ namespace Lunaria
         {
             double s=Math.Min(width/476.0,height/512.0);
             if(s<=0) return;
+            if(app.State.MatureForm){DrawMatureFrame(dc,width,height,s);return;}
+            PrepareSmallForm();
             dc.PushTransform(new TranslateTransform((width-476*s)*.5,(height-512*s)*.5));
             dc.PushTransform(new ScaleTransform(s,s));
             if(!right) dc.PushTransform(new MatrixTransform(-1,0,0,1,476,0));
@@ -198,6 +209,102 @@ namespace Lunaria
                 dc.Pop(); dc.Pop(); dc.Pop();
             }
             if(!right) dc.Pop();
+            dc.Pop();dc.Pop();
+        }
+
+        // Mature poses are complete illustrations. The leading tips of the membranes
+        // displace first, while the face and sternum stay registered to the flight path.
+        struct FlightRegistration
+        {
+            internal Point Face,Foot;
+            internal FlightRegistration(double faceX,double faceY,double footX,double footY){
+                Face=new Point(faceX,faceY);Foot=new Point(footX,footY);
+            }
+            internal FlightRegistration Blend(FlightRegistration to,double t){
+                return new FlightRegistration(Face.X+(to.Face.X-Face.X)*t,Face.Y+(to.Face.Y-Face.Y)*t,
+                    Foot.X+(to.Foot.X-Foot.X)*t,Foot.Y+(to.Foot.Y-Foot.Y)*t);
+            }
+            internal MatrixTransform RegisterTo(FlightRegistration target){
+                var axis=Foot-Face;var next=target.Foot-target.Face;
+                double length=axis.LengthSquared;
+                double c=(axis.X*next.X+axis.Y*next.Y)/length;
+                double s=(axis.X*next.Y-axis.Y*next.X)/length;
+                return new MatrixTransform(c,s,-s,c,target.Face.X-c*Face.X+s*Face.Y,target.Face.Y-s*Face.X-c*Face.Y);
+            }
+        }
+        static readonly FlightRegistration adultStand=new FlightRegistration(241,82,237,490);
+        static readonly FlightRegistration adultRise=new FlightRegistration(241,83,224,458);
+        static readonly FlightRegistration adultGlide=new FlightRegistration(390,130,214,489);
+        static readonly FlightRegistration adultBank=new FlightRegistration(287,75,197,487);
+        static readonly FlightRegistration adultLand=new FlightRegistration(249,115,234,485);
+        void DrawMaturePlate(DrawingContext dc,string key,double opacity,double wave,double bank,double drift,
+            FlightRegistration source,FlightRegistration target)
+        {
+            if(opacity<=.001)return;
+            BitmapSource[] parts;
+            if(!matureArt.TryGetValue(key,out parts)){
+                const int count=24;
+                var artwork=app.Art(key);
+                parts=new BitmapSource[count];
+                for(int i=0;i<count;i++){
+                    int x=Math.Max(0,i*artwork.PixelWidth/count-1);
+                    int end=Math.Min(artwork.PixelWidth,(i+1)*artwork.PixelWidth/count+1);
+                    var tile=new CroppedBitmap(artwork,new Int32Rect(x,0,end-x,artwork.PixelHeight));
+                    tile.Freeze();parts[i]=tile;
+                }
+                matureArt.Add(key,parts);
+            }
+            dc.PushOpacity(Math.Sqrt(FlightRoute.Ease((opacity-.24)/.52)));
+            dc.PushTransform(source.RegisterTo(target));
+            if(key=="mature-bank")dc.PushTransform(new MatrixTransform(-1,0,0,1,476,0));
+            Func<double,double> bend=delegate(double u){
+                double distance=Math.Min(1,Math.Abs(u-.50)*2);
+                double weight=FlightRoute.Ease((distance-.25)/.67);
+                return weight*(wave*(.68+.32*distance)+bank*(u-.5)*2)+drift*distance*distance;
+            };
+            // Include real adjacent source pixels in each slice; butt-joined
+            // antialiased strips otherwise leave hairline seams at desktop DPI.
+            for(int i=0;i<parts.Length;i++){
+                double x=Math.Max(0,i*476/parts.Length-1);
+                double end=Math.Min(476,(i+1)*476/parts.Length+1);
+                double startY=bend(x/476),slope=(bend(end/476)-startY)/(end-x);
+                dc.PushTransform(new MatrixTransform(1,slope,0,1,x,startY));
+                dc.DrawImage(parts[i],new Rect(0,0,end-x,512));
+                dc.Pop();
+            }
+            if(key=="mature-bank")dc.Pop();
+            dc.Pop();dc.Pop();
+        }
+
+        void DrawMatureFrame(DrawingContext dc,double width,double height,double scale)
+        {
+            double t=FlightRoute.Unit(seconds/total);
+            double depart=FlightRoute.Ease(seconds/.55);
+            double airborne=FlightRoute.Ease((seconds-.46)/.57);
+            double descend=FlightRoute.Ease((seconds-total+1.28)/.61);
+            double settle=FlightRoute.Ease((seconds-total+.53)/.53);
+            bool turning=style==FlightStyle.Bank;
+            double phase=seconds*2*Math.PI/(turning?1.61:1.33);
+            double glide=FlightRoute.Ease((t-.29)/.17)*(1-FlightRoute.Ease((t-.66)/.20));
+            double effort=(1-.82*glide)*depart*(1-settle);
+            double bank=(turning?8.2:2.4)*Math.Sin(2*Math.PI*t)*Math.Sin(Math.PI*t);
+            dc.PushTransform(new TranslateTransform((width-476*scale)*.5,(height-512*scale)*.5));
+            dc.PushTransform(new ScaleTransform(scale,scale));
+            if(!right)dc.PushTransform(new MatrixTransform(-1,0,0,1,476,0));
+            double room=1-.19*depart*(1-settle)-.03*Math.Sin(Math.PI*airborne);
+            dc.PushTransform(new ScaleTransform(room,room,238,330));
+            dc.PushTransform(new TranslateTransform(0,-6*effort+2.1*effort*Math.Sin(phase-.5)));
+            dc.PushTransform(new RotateTransform(bank,238,302));
+            double wave=15*effort*Math.Sin(phase);
+            double tail=3.0*effort*Math.Sin(phase-.84);
+            var cruise=turning?adultBank:adultGlide;
+            var registered=adultStand.Blend(adultRise,depart).Blend(cruise,airborne).Blend(adultLand,descend).Blend(adultStand,settle);
+            DrawMaturePlate(dc,"mature-idle",1-depart+settle,0,0,0,adultStand,registered);
+            DrawMaturePlate(dc,"mature-ascend",depart*(1-airborne),wave*.72,bank,tail,adultRise,registered);
+            DrawMaturePlate(dc,turning?"mature-bank":"mature-glide",airborne*(1-descend),wave,bank,tail,cruise,registered);
+            DrawMaturePlate(dc,"mature-descend",descend*(1-settle),wave*.58,bank,tail,adultLand,registered);
+            dc.Pop();dc.Pop();dc.Pop();
+            if(!right)dc.Pop();
             dc.Pop();dc.Pop();
         }
     }

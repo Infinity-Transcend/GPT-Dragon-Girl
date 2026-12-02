@@ -302,7 +302,7 @@ namespace Lunaria
             heading.Text = top;
             hint.Text = sub;
             action.Content = label;
-            portrait.Source = app.Art(pose);
+            app.ShowArt(portrait,pose);
         }
 
         void Command()
@@ -399,10 +399,10 @@ namespace Lunaria
                     lights[i] = 0;
                     chain = 0;
                     heading.Text = "有一颗星光溜走了";
-                    hint.Text = comfort[misses++ % comfort.Length];
-                    portrait.Source = app.Art("wave");
+                    hint.Text = app.GameAside("starMiss",comfort[misses++ % comfort.Length]);
+                    app.ShowArt(portrait,"wave");
                     app.Sound(GameCue.Miss);
-                    if(misses%3==1)app.CheerAtGame("wave","下一颗会来的，我替你举着篮子。");
+                    if(misses%3==1)app.CheerAtGame("wave",app.MatureForm?hint.Text:"下一颗会来的，我替你举着篮子。");
                 }
 
             if (now >= nextStar)
@@ -464,7 +464,7 @@ namespace Lunaria
                 chain = 0;
                 heading.Text = "这里还没有星光";
                 hint.Text = "我指给你看，选那颗变成金色的。数字键和鼠标都能接。";
-                portrait.Source = app.Art("think");
+                app.ShowArt(portrait,"think");
                 app.Sound(GameCue.Miss);
                 DrawLights(now);
                 return;
@@ -481,9 +481,10 @@ namespace Lunaria
             heading.Text = "接住了！  +" + gained;
             bool accent = chain >= 3 && chain % 3 == 0;
             app.Sound(accent ? GameCue.Combo : GameCue.Catch,(chain-1)%6);
-            portrait.Source = app.Art(accent ? "cheer" : chain > 1 ? "happy" : "star");
-            hint.Text = (chain>1 ? "连中 "+chain+" 颗。 " : "") + (accent ? "听到了吗？这一小段和弦是我们一起弹出来的。" : praise[(caught-1)%praise.Length]);
-            if(caught==1||accent)app.CheerAtGame(accent?"cheer":"star",accent?"这段和弦是你接出来的！":"看，我们接到第一颗星啦。");
+            app.ShowArt(portrait,accent ? "cheer" : chain > 1 ? "happy" : "star");
+            string response=app.GameAside(accent?"starChord":"starCatch",accent ? "听到了吗？这一小段和弦是我们一起弹出来的。" : praise[(caught-1)%praise.Length]);
+            hint.Text = (chain>1 ? "连中 "+chain+" 颗。 " : "") + response;
+            if(caught==1||accent)app.CheerAtGame(accent?"cheer":"star",app.MatureForm?response:accent?"这段和弦是你接出来的！":"看，我们接到第一颗星啦。");
             DrawLights(now);
         }
 

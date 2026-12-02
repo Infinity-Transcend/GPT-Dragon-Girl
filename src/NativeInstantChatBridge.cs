@@ -22,10 +22,20 @@ namespace Lunaria
         }
         internal static string PairingTitle(string code) { return "GPT龙娘 · " + code; }
         internal static string Marker(string code) { return "GPT龙娘的桌宠信笺 · " + code; }
-        internal static string PairingPrompt(string code, string pairingName=PetState.DefaultName)
+        internal static string PairingPrompt(string code, string pairingName=PetState.DefaultName,bool mature=false)
         {
             if (!IsPairingCode(code)) return "";
-            return Marker(code) + "\n这是我们的桌宠专属普通聊天。你的名字是「"+pairingName+"」。你是一位银白长发、浅紫龙翼、温柔又有点腼腆的龙娘。请自然地用中文和我聊天，亲近而尊重我的节奏，偶尔写一个很轻的小动作。";
+            string introduction=Marker(code) + "\n这是我们的桌宠专属普通聊天。你的名字是「"+pairingName+"」。";
+            // These exact introductions also locate previously paired chats after a restart.
+            return introduction+(mature ? "当前是成熟形态。你是银发白角、浅紫龙翼的成年龙女，温婉端庄，说自然的现代口语，亲近而有主见。请按这段相处的节奏，轻轻向我问好。" :
+                "你是一位银白长发、浅紫龙翼、温柔又有点腼腆的龙娘。请自然地用中文和我聊天，亲近而尊重我的节奏，偶尔写一个很轻的小动作。");
+        }
+
+        internal static IEnumerable<string> PairingIntros(string code,string pairingName)
+        {
+            if(!IsPairingCode(code))yield break;
+            yield return PairingPrompt(code,pairingName,false);
+            yield return PairingPrompt(code,pairingName,true);
         }
 
         internal static string Open()
@@ -96,10 +106,10 @@ namespace Lunaria
             if (canonical != null) Routes[code] = canonical;
         }
 
-        internal static ChatGptBrowserDelivery Send(string code, string message,string pairingName=PetState.DefaultName) { return Deliver(code, message, false,pairingName); }
-        internal static ChatGptBrowserDelivery PairNew(string code, string greeting,string pairingName=PetState.DefaultName) { return Deliver(code, greeting, true,pairingName); }
+        internal static ChatGptBrowserDelivery Send(string code, string message,string pairingName=PetState.DefaultName) { return Deliver(code, message, false,pairingName,false); }
+        internal static ChatGptBrowserDelivery PairNew(string code, string greeting,string pairingName=PetState.DefaultName,bool mature=false) { return Deliver(code, greeting, true,pairingName,mature); }
 
-        static ChatGptBrowserDelivery Deliver(string code, string input, bool pair,string pairingName)
+        static ChatGptBrowserDelivery Deliver(string code, string input, bool pair,string pairingName,bool mature)
         {
             lock (Gate)
             {
@@ -107,7 +117,7 @@ namespace Lunaria
                 try {
                     if (!IsPairingCode(code)) { receipt.Status = "桌宠配对码无效。"; return receipt; }
                     string message = NativeInstantSurface.Normal(input);
-                    if (pair) message = PairingPrompt(code,pairingName) + (message.Length == 0 ? "" : "\n" + message);
+                    if (pair) message = PairingPrompt(code,pairingName,mature) + (message.Length == 0 ? "" : "\n" + message);
                     if (message.Length == 0) { receipt.Status = "先写下想说的话吧。"; return receipt; }
                     string why;
                     if (pair && Find(code, false, out why,pairingName) != null) { receipt.Status = "已找到这个配对码的专属普通聊天。"; return receipt; }
